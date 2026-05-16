@@ -49,18 +49,32 @@ vec3 CalculatePointLightShading(int lightNumber, vec3 normal, vec3 worldPos)
 
 vec3 CalculateShading(float3 diffuseColor, float blendAmount, vec3 normal, vec3 worldPos)
 {
-	vec3 result = diffuseColor
-		+ u_specialAmbient.rgb
+	vec3 result;
+
+	// Calculate diffuse color and ambient lighting
+	if (u_useVertexShading)
+	{
+		result = diffuseColor
+			+ u_specialAmbient.rgb
+			+ (u_globalAmbient.rgb * blendAmount)
+			;
+	}
+	else
+	{
+		result = vec3_splat(1.0);
+	}
+
+	// Apply directional lighting
+	result = result
 		+ (u_directionalLightColor.rgb
 			* max(0.0, dot(normal, -u_directionalLightNormal.xyz))
 			* blendAmount)
 		+ (u_directionalLightBounceColor.rgb
 			* max(0.0, dot(normal, u_directionalLightNormal.xyz))
 			* blendAmount)
-		+ (u_globalAmbient.rgb * blendAmount)
-			;
+		;
 
-	// Handle point lighting if its enabled
+	// Apply point light shading
 	if (u_pointLightShading > 0.5)
 	{
 		// Point lights

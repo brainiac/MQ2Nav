@@ -14,9 +14,7 @@ void main()
 	v_worldPos = mul(u_model[0], vec4(a_position, 1.0)).xyz;
 	v_worldNormal = normalize(mul(u_normalMatrix, vec4(a_normal, 1.0)).xyz);
 
-	vec3 baseColor =
-		(u_useVertexShading) ? CalculateShading(a_color0.rgb, a_color0.a, v_worldNormal, v_worldPos)
-		: vec3_splat(1.0f);
+	vec3 baseColor = CalculateShading(a_color0.rgb, a_color0.a, v_worldNormal, v_worldPos);
 
 	if (u_useVertexTint)
 	{
