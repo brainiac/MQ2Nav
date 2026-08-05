@@ -45,25 +45,26 @@ public:
 	{
 	}
 
-	// Create our custom bitmap type that supports bgfx textures
 	virtual std::shared_ptr<eqg::Bitmap> CreateBitmap() const override
 	{
 		return std::make_shared<MGBitmap>();
 	}
 
-	// Create our custom SimpleModel type that supports bgfx buffers
+	virtual std::shared_ptr<eqg::SimpleModelDefinition> CreateSimpleModelDefinition() const override
+	{
+		return std::make_shared<MGSimpleModelDefinition>();
+	}
+
 	virtual std::shared_ptr<eqg::SimpleModel> CreateSimpleModel() const override
 	{
 		return std::make_shared<MGSimpleModel>();
 	}
 
-	// Create our custom Terrain type that supports bgfx buffers
 	virtual eqg::TerrainPtr CreateTerrain() const override
 	{
 		return std::make_shared<MGTerrain>();
 	}
 
-	// Create our custom HierarchicalModel type that supports bgfx buffers
 	virtual std::shared_ptr<eqg::HierarchicalModel> CreateHierarchicalModel() const override
 	{
 		return std::make_shared<MGHierarchicalModel>();

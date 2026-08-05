@@ -4,17 +4,21 @@
 
 #pragma once
 
-#include "meshgen/RenderBatch.h"
+#include "meshgen/RenderBatchManager.h"
 #include "eqglib/eqg_geometry.h"
 
 #include "bgfx/bgfx.h"
-#include "glm/glm.hpp"
 
 namespace eqg { class Material; }
 
-class MGSimpleModelDefinition : public eqg::SimpleModel
+class MGSimpleModelDefinition : public eqg::SimpleModelDefinition
 {
 public:
+	MGSimpleModelDefinition();
+	virtual ~MGSimpleModelDefinition() override;
+
+	void CreateBuffers();
+	void DestroyBuffers();
 };
 
 // GPU-aware SimpleModel that manages bgfx vertex/index buffers
@@ -23,6 +27,8 @@ class MGSimpleModel : public eqg::SimpleModel
 public:
 	MGSimpleModel();
 	virtual ~MGSimpleModel() override;
+
+	std::shared_ptr<MGSimpleModelDefinition> GetMGDefinition() const { return std::static_pointer_cast<MGSimpleModelDefinition>(m_definition); }
 
 	virtual bool InitBatchInstances() override;
 

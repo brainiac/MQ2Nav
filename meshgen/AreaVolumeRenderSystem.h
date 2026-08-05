@@ -62,7 +62,7 @@ private:
 	bgfx::VertexBufferHandle m_volumeVB = BGFX_INVALID_HANDLE;
 	bgfx::IndexBufferHandle m_volumeIB = BGFX_INVALID_HANDLE;
 	bgfx::VertexBufferHandle m_outlineVB = BGFX_INVALID_HANDLE;
-	bgfx::ProgramHandle m_volumeProgram = BGFX_INVALID_HANDLE;
+	bgfx::ProgramHandle m_simpleColorProgram = BGFX_INVALID_HANDLE;
 	bgfx::ProgramHandle m_linesProgram = BGFX_INVALID_HANDLE;
 
 	std::vector<AreaVolumeDrawBatch> m_batches;

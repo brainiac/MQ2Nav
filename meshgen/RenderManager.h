@@ -15,6 +15,8 @@ public:
 	bool Initialize(int width, int height, SDL_Window* window);
 	void Shutdown();
 
+	void InitStatic();
+
 	void BeginFrame(float timeDelta, const Camera& camera);
 	void EndFrame();
 

@@ -470,9 +470,13 @@ public:
 	bool InitFromMaterialInfo(const SMaterialInfo& info);
 
 	bool IsTransparent() const { return m_transparent; }
+	bool IsTwoSided() const { return m_twoSided; }
 	bool HasBumpMap() const { return m_hasBumpMap; }
+	bool HasVertexTint() const { return m_hasVertexTint; }
+	bool HasVertexTint2() const { return m_hasVertexTint2; }
 
 	uint32_t GetRenderMethod() const;
+	uint32_t GetRenderMaterial() const { return m_renderMaterial; }
 
 	STextureSet* GetTextureSet() const { return m_textureSet.get(); }
 	STextureSet* GetTextureSetAlt() const { return m_textureSetAlt.get(); }

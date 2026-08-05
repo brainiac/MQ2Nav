@@ -7,6 +7,7 @@
 #include "meshgen/InvisibleWallRenderSystem.h"
 #include "meshgen/PointLightRenderSystem.h"
 #include "meshgen/RenderBatchManager.h"
+#include "meshgen/RenderDebugDraw.h"
 #include "meshgen/Scene.h"
 #include "meshgen/SkeletalMeshRenderSystem.h"
 #include "meshgen/StaticMeshRenderSystem.h"
@@ -22,7 +23,6 @@
 #include "im3d/im3d_math.h"
 
 #include "glm/gtc/type_ptr.hpp"
-#include "imgui/imgui.h"
 #include "recast/DebugUtils/Include/DebugDraw.h"
 #include "recast/DebugUtils/Include/DetourDebugDraw.h"
 #include "recast/Detour/Include/DetourNavMeshQuery.h"
@@ -33,31 +33,13 @@ ZoneRenderManager* g_zoneRenderManager = nullptr;
 
 //============================================================================
 
-struct DebugDrawQuadTemplateVertex
-{
-	glm::vec3 pos;
-
-	static void init()
-	{
-		ms_layout
-			.begin()
-			.add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-		.end();
-	}
-
-	inline static bgfx::VertexLayout ms_layout;
-};
-
 void ZoneRenderShared::init()
 {
 	if (m_initialized)
 		return;
 
+	CommonShadersInit();
 	SimpleColoredTexturedVertex::init();
-	SimpleColoredVertex::init();
-	DebugDrawQuadTemplateVertex::init();
-	LineInstanceVertex::init();
-	PointInstanceVertex::init();
 
 	// Create the grid texture
 	static constexpr int TEXTURE_SIZE = 64;
@@ -80,33 +62,8 @@ void ZoneRenderShared::init()
 
 	m_texSampler = bgfx::createUniform("textureSampler", bgfx::UniformType::Sampler);
 
-	bgfx::RendererType::Enum type = bgfx::RendererType::Direct3D11;
-	m_inputGeoProgram = g_resourceMgr->GetProgramHandle("inputgeom");
-	m_meshTileProgram = g_resourceMgr->GetProgramHandle("meshtile");
-
-	m_linesProgram = g_resourceMgr->GetProgramHandle("lines");
-	m_pointsProgram = g_resourceMgr->GetProgramHandle("points");
-
-	glm::vec3 linesQuad[] = {
-		{ 0.0, -1.0, 0.0 },
-		{ 0.0,  1.0, 0.0 },
-		{ 1.0,  1.0, 0.0 },
-		{ 1.0, -1.0, 0.0 }
-	};
-	m_quad1VB = bgfx::createVertexBuffer(bgfx::copy(linesQuad, sizeof(linesQuad)), DebugDrawQuadTemplateVertex::ms_layout, 0);
-
-	glm::vec3 pointQuad[] = {
-		{ -0.5f, -0.5f, 0.0f },
-		{ -0.5f,  0.5f, 0.0f },
-		{  0.5f,  0.5f, 0.0f },
-		{  0.5f, -0.5f, 0.0f }
-	};
-	m_quad2VB = bgfx::createVertexBuffer(bgfx::copy(pointQuad, sizeof(pointQuad)), DebugDrawQuadTemplateVertex::ms_layout, 0);
-
-	uint16_t linesIndices[] = {
-		0, 1, 2, 0, 2, 3
-	};
-	m_quadIB = bgfx::createIndexBuffer(bgfx::copy(linesIndices, sizeof(linesIndices)), 0);
+	m_inputGeoProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Navmesh_InputGeo);
+	m_meshTileProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Simple_Color);
 
 	m_initialized = true;
 }
@@ -115,15 +72,10 @@ void ZoneRenderShared::shutdown()
 {
 	if (m_initialized)
 	{
+		CommonShadersShutdown();
+
 		bgfx::destroy(m_gridTexture);
 		bgfx::destroy(m_texSampler);
-		bgfx::destroy(m_inputGeoProgram);
-		bgfx::destroy(m_meshTileProgram);
-		bgfx::destroy(m_linesProgram);
-		bgfx::destroy(m_quad1VB);
-		bgfx::destroy(m_quad2VB);
-		bgfx::destroy(m_quadIB);
-		bgfx::destroy(m_pointsProgram);
 	}
 
 	m_initialized = false;
@@ -138,8 +90,9 @@ ZoneRenderShared* ZoneRenderManager::GetShared()
 
 //============================================================================
 
-ZoneRenderDebugDraw::ZoneRenderDebugDraw(ZoneRenderManager* render)
-	: m_render(render)
+ZoneRenderDebugDraw::ZoneRenderDebugDraw(ZoneRenderManager* renderMgr)
+	: m_renderMgr(renderMgr)
+	, m_render(renderMgr->GetDebugDraw())
 {
 }
 
@@ -151,8 +104,6 @@ void ZoneRenderDebugDraw::begin(duDebugDrawPrimitives type, float size)
 {
 	m_width = size;
 	m_type = type;
-	m_first = false;
-	m_numVertices = 0;
 }
 
 void ZoneRenderDebugDraw::end()
@@ -164,53 +115,20 @@ void ZoneRenderDebugDraw::vertex(const float* pos_, unsigned int color)
 	switch (m_type)
 	{
 	case DU_DRAW_POINTS:
-		m_render->m_points.emplace_back(*reinterpret_cast<const glm::vec3*>(pos_),
-			m_width * m_render->m_pointSize, ImColor(color));
+		m_render->DrawPoint(*reinterpret_cast<const glm::vec3*>(pos_), color, m_width);
 		break;
 
-	case DU_DRAW_LINES: {
-		if (m_first)
-		{
-			m_render->m_lines.emplace_back(m_lastPos, m_width, ImColor(m_lastColor),
-				*reinterpret_cast<const glm::vec3*>(pos_), m_width, ImColor(color));
-		}
-		else
-		{
-			m_lastPos = *reinterpret_cast<const glm::vec3*>(pos_);
-			m_lastColor = color;
-		}
-
-		m_first = !m_first;
+	case DU_DRAW_LINES:
+		m_render->AddLineVertex(*reinterpret_cast<const glm::vec3*>(pos_), color, m_width);
 		break;
-	}
+
 	case DU_DRAW_TRIS:
-		m_render->m_tris.emplace_back(*reinterpret_cast<const glm::vec3*>(pos_), color);
-		++m_numVertices;
-		if (m_numVertices == 3)
-		{
-			uint16_t index = static_cast<uint16_t>(m_render->m_tris.size()) - 3;
-			m_render->m_triIndices.push_back(index);
-			m_render->m_triIndices.push_back(index + 1);
-			m_render->m_triIndices.push_back(index + 2);
-			m_numVertices = 0;
-		}
+		m_render->AddTriangleVertex(*reinterpret_cast<const glm::vec3*>(pos_), color);
 		break;
+	
 	case DU_DRAW_QUADS:
-		m_render->m_tris.emplace_back(*reinterpret_cast<const glm::vec3*>(pos_), color);
-		++m_numVertices;
-		if (m_numVertices == 4)
-		{
-			uint16_t index = static_cast<uint16_t>(m_render->m_tris.size()) - 4;
-			m_render->m_triIndices.push_back(index);
-			m_render->m_triIndices.push_back(index + 1);
-			m_render->m_triIndices.push_back(index + 2);
-			m_render->m_triIndices.push_back(index + 1);
-			m_render->m_triIndices.push_back(index + 3);
-			m_render->m_triIndices.push_back(index + 2);
-			m_numVertices = 0;
-		}
+		m_render->AddQuadVertex(*reinterpret_cast<const glm::vec3*>(pos_), color);
 		break;
-	default: break;
 	}
 }
 
@@ -219,53 +137,20 @@ void ZoneRenderDebugDraw::vertex(const float x, const float y, const float z, un
 	switch (m_type)
 	{
 	case DU_DRAW_POINTS:
-		m_render->m_points.emplace_back(glm::vec3(x, y, z), m_width * m_render->m_pointSize, ImColor(color));
+		m_render->DrawPoint(glm::vec3(x, y, z), color, m_width);
 		break;
 
-	case DU_DRAW_LINES: {
-		if (m_first)
-		{
-			m_render->m_lines.emplace_back(m_lastPos, m_width, ImColor(m_lastColor),
-				glm::vec3(x, y, z), m_width, ImColor(color));
-		}
-		else
-		{
-			m_lastPos = glm::vec3(x, y, z);
-			m_lastColor = color;
-		}
-
-		m_first = !m_first;
+	case DU_DRAW_LINES:
+		m_render->AddLineVertex(glm::vec3(x, y, z), color, m_width);
 		break;
-	}
+
 	case DU_DRAW_TRIS:
-		m_render->m_tris.emplace_back(glm::vec3(x, y, z), color);
-		++m_numVertices;
-		if (m_numVertices == 3)
-		{
-			uint16_t index = static_cast<uint16_t>(m_render->m_tris.size()) - 3;
-			m_render->m_triIndices.push_back(index);
-			m_render->m_triIndices.push_back(index + 1);
-			m_render->m_triIndices.push_back(index + 2);
-			m_numVertices = 0;
-		}
-		break;
-	case DU_DRAW_QUADS:
-		m_render->m_tris.emplace_back(glm::vec3(x, y, z), color);
-		++m_numVertices;
-		if (m_numVertices == 4)
-		{
-			uint16_t index = static_cast<uint16_t>(m_render->m_tris.size()) - 4;
-			m_render->m_triIndices.push_back(index);
-			m_render->m_triIndices.push_back(index + 1);
-			m_render->m_triIndices.push_back(index + 2);
-			m_render->m_triIndices.push_back(index + 1);
-			m_render->m_triIndices.push_back(index + 3);
-			m_render->m_triIndices.push_back(index + 2);
-			m_numVertices = 0;
-		}
+		m_render->AddTriangleVertex(glm::vec3(x, y, z), color);
 		break;
 
-	default: break;
+	case DU_DRAW_QUADS:
+		m_render->AddQuadVertex(glm::vec3(x, y, z), color);
+		break;
 	}
 }
 
@@ -278,7 +163,7 @@ void ZoneRenderDebugDraw::vertex(const float* pos, float width, uint32_t color)
 
 unsigned int ZoneRenderDebugDraw::polyToCol(const dtPoly* poly)
 {
-	return m_render->GetNavMeshRender()->PolyToCol(poly);
+	return m_renderMgr->GetNavMeshRender()->PolyToCol(poly);
 }
 
 //============================================================================
@@ -314,6 +199,7 @@ static void Im3d_Draw(const Im3d::DrawList& drawList)
 ZoneRenderManager::ZoneRenderManager(ZoneProject* project)
 	: m_project(project)
 {
+	m_debugDraw = std::make_unique<RenderDebugDraw>();
 	m_zoneInputGeometry = std::make_unique<ZoneInputGeometryRender>(this);
 	m_navMeshRender = std::make_unique<ZoneNavMeshRender>(this);
 	m_renderBatchManager = std::make_unique<RenderBatchManager>(this);
@@ -358,6 +244,11 @@ void ZoneRenderManager::ShutdownShared()
 	s_shared.shutdown();
 }
 
+RenderDebugDraw* ZoneRenderManager::GetDebugDraw() const
+{
+	return m_debugDraw.get();
+}
+
 void ZoneRenderManager::SetRegistry(entt::registry* registry)
 {
 	m_areaVolumeSystem->SetRegistry(registry);
@@ -371,34 +262,6 @@ void ZoneRenderManager::DestroyObjects()
 {
 	m_zoneInputGeometry->DestroyObjects();
 	m_navMeshRender->DestroyObjects();
-
-	if (isValid(m_ddLinesVB))
-	{
-		bgfx::destroy(m_ddLinesVB);
-		m_ddLinesVB = BGFX_INVALID_HANDLE;
-	}
-
-	if (isValid(m_ddPointsVB))
-	{
-		bgfx::destroy(m_ddPointsVB);
-		m_ddPointsVB = BGFX_INVALID_HANDLE;
-	}
-
-	if (isValid(m_ddTrisVB))
-	{
-		bgfx::destroy(m_ddTrisVB);
-		m_ddTrisVB = BGFX_INVALID_HANDLE;
-	}
-
-	if (isValid(m_ddIndexBuffer))
-	{
-		bgfx::destroy(m_ddIndexBuffer);
-		m_ddIndexBuffer = BGFX_INVALID_HANDLE;
-	}
-
-	m_lastLinesSize = 0;
-	m_lastTrisSize = 0;
-	m_lastTrisIndicesSize = 0;
 }
 
 void ZoneRenderManager::OnNavMeshChanged(const std::shared_ptr<NavMeshProject>& navMesh)
@@ -410,6 +273,16 @@ void ZoneRenderManager::OnNavMeshChanged(const std::shared_ptr<NavMeshProject>& 
 void ZoneRenderManager::Rebuild()
 {
 	m_zoneInputGeometry->Rebuild();
+}
+
+float ZoneRenderManager::GetPointSize() const
+{
+	return m_debugDraw->GetPointSize();
+}
+
+void ZoneRenderManager::SetPointSize(float pointSize)
+{
+	return m_debugDraw->SetPointSize(pointSize);
 }
 
 void ZoneRenderManager::DrawCollisionMesh()
@@ -464,61 +337,7 @@ void ZoneRenderManager::RenderEntities()
 		fillColor_.Alpha = 51;
 		uint32_t fillColor = fillColor_.ToABGR();
 
-		static const glm::vec3 unitCubeVerts[8] = {
-			{ -0.5f, -0.5f, -0.5f },
-			{  0.5f, -0.5f, -0.5f },
-			{  0.5f, -0.5f,  0.5f },
-			{ -0.5f, -0.5f,  0.5f },
-			{ -0.5f,  0.5f, -0.5f },
-			{  0.5f,  0.5f, -0.5f },
-			{  0.5f,  0.5f,  0.5f },
-			{ -0.5f,  0.5f,  0.5f },
-		};
-
-		static const int faceIndices[6][12] = {
-			{ 4, 6, 5,  4, 7, 6,   4, 5, 6,  4, 6, 7 },
-			{ 0, 1, 2,  0, 2, 3,   0, 2, 1,  0, 3, 2 },
-			{ 1, 6, 2,  1, 5, 6,   1, 2, 6,  1, 6, 5 },
-			{ 0, 3, 7,  0, 7, 4,   0, 7, 3,  0, 4, 7 },
-			{ 2, 7, 3,  2, 6, 7,   2, 3, 7,  2, 7, 6 },
-			{ 0, 5, 1,  0, 4, 5,   0, 1, 5,  0, 5, 4 },
-		};
-
-		static const int edgeIndices[12][2] = {
-			{ 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 },
-			{ 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 },
-			{ 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
-		};
-
-		// Transform vertices to world space
-		glm::vec3 verts[8];
-		for (int i = 0; i < 8; ++i)
-		{
-			glm::vec4 v = worldMatrix * glm::vec4(unitCubeVerts[i], 1.0f);
-			verts[i] = glm::vec3(v);
-		}
-
-		uint16_t baseIndex = static_cast<uint16_t>(m_tris.size());
-		for (int i = 0; i < 8; ++i)
-		{
-			m_tris.emplace_back(verts[i], fillColor);
-		}
-		for (int face = 0; face < 6; ++face)
-		{
-			for (int tri = 0; tri < 12; ++tri)
-			{
-				m_triIndices.push_back(baseIndex + faceIndices[face][tri]);
-			}
-		}
-
-		ImColor wireImColor = area.color.ToImColor();
-
-		for (int edge = 0; edge < 12; ++edge)
-		{
-			const glm::vec3& v0 = verts[edgeIndices[edge][0]];
-			const glm::vec3& v1 = verts[edgeIndices[edge][1]];
-			m_lines.emplace_back(v0, 2.0f, wireImColor, v1, 2.0f, wireImColor);
-		}
+		m_debugDraw->DrawLineBox(worldMatrix, ImColor(fillColor), area.color.ToImColor());
 	}
 
 	// Note: WldAreaComponent entities with AreaVolumeComponent are rendered by AreaVolumeRenderSystem
@@ -563,121 +382,6 @@ void ZoneRenderManager::Render()
 	}
 
 	RenderDebugDraw();
-}
-
-void ZoneRenderManager::RenderDebugDraw()
-{
-	if (!m_points.empty())
-	{
-		if (isValid(m_ddPointsVB) && m_points.size() == m_lastPointsSize)
-		{
-			bgfx::update(m_ddPointsVB, 0, bgfx::copy(m_points.data(), static_cast<uint32_t>(m_points.size()) * PointInstanceVertex::ms_layout.getStride()));
-		}
-		else
-		{
-			if (isValid(m_ddPointsVB))
-			{
-				bgfx::destroy(m_ddPointsVB);
-			}
-
-			m_ddPointsVB = bgfx::createDynamicVertexBuffer(
-				bgfx::copy(m_points.data(), static_cast<uint32_t>(m_points.size()) * PointInstanceVertex::ms_layout.getStride()),
-				PointInstanceVertex::ms_layout);
-		}
-
-		m_lastPointsSize = m_points.size();
-
-		if (bgfx::isValid(m_ddPointsVB))
-		{
-			bgfx::Encoder* encoder = bgfx::begin();
-			encoder->setMarker("DebugDraw: Points");
-			encoder->setVertexBuffer(0, s_shared.m_quad2VB);
-			encoder->setIndexBuffer(s_shared.m_quadIB);
-			encoder->setInstanceDataBuffer(m_ddPointsVB, 0, static_cast<uint32_t>(m_points.size()));
-			encoder->setState(BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
-			encoder->submit(0, s_shared.m_pointsProgram);
-		}
-		m_points.clear();
-	}
-
-	if (!m_lines.empty())
-	{
-		if (isValid(m_ddLinesVB) && m_lines.size() == m_lastLinesSize)
-		{
-			bgfx::update(m_ddLinesVB, 0, bgfx::copy(m_lines.data(), static_cast<uint32_t>(m_lines.size()) * LineInstanceVertex::ms_layout.getStride()));
-		}
-		else
-		{
-			if (isValid(m_ddLinesVB))
-			{
-				bgfx::destroy(m_ddLinesVB);
-			}
-
-			m_ddLinesVB = bgfx::createDynamicVertexBuffer(
-				bgfx::copy(m_lines.data(), static_cast<uint32_t>(m_lines.size()) * LineInstanceVertex::ms_layout.getStride()),
-				LineInstanceVertex::ms_layout);
-		}
-
-		m_lastLinesSize = m_lines.size();
-
-		if (bgfx::isValid(m_ddLinesVB))
-		{
-			bgfx::Encoder* encoder = bgfx::begin();
-			encoder->setMarker("DebugDraw: Lines");
-			if (bgfx::isValid(s_shared.m_quad1VB))
-				encoder->setVertexBuffer(0, s_shared.m_quad1VB);
-			if (bgfx::isValid(s_shared.m_quadIB))
-				encoder->setIndexBuffer(s_shared.m_quadIB);
-			
-			encoder->setInstanceDataBuffer(m_ddLinesVB, 0, static_cast<uint32_t>(m_lines.size()));
-			encoder->setState(BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
-			encoder->submit(0, s_shared.m_linesProgram);
-		}
-
-		m_lines.clear();
-	}
-
-	if (!m_tris.empty())
-	{
-		if (isValid(m_ddTrisVB) && m_tris.size() == m_lastTrisSize && m_triIndices.size() == m_lastTrisIndicesSize)
-		{
-			bgfx::update(m_ddTrisVB, 0, bgfx::copy(m_tris.data(), static_cast<uint32_t>(m_tris.size()) * SimpleColoredVertex::ms_layout.getStride()));
-			bgfx::update(m_ddIndexBuffer, 0, bgfx::copy(m_triIndices.data(), static_cast<uint32_t>(m_triIndices.size() * sizeof(uint16_t))));
-		}
-		else
-		{
-			if (isValid(m_ddTrisVB))
-			{
-				bgfx::destroy(m_ddTrisVB);
-			}
-
-			if (isValid(m_ddIndexBuffer))
-			{
-				bgfx::destroy(m_ddIndexBuffer);
-			}
-
-			m_ddTrisVB = bgfx::createDynamicVertexBuffer(
-				bgfx::copy(m_tris.data(), static_cast<uint32_t>(m_tris.size()) * SimpleColoredVertex::ms_layout.getStride()),
-				SimpleColoredVertex::ms_layout);
-			m_ddIndexBuffer = bgfx::createDynamicIndexBuffer(
-				bgfx::copy(m_triIndices.data(), static_cast<uint32_t>(m_triIndices.size() * sizeof(uint16_t))));
-		}
-
-		m_lastTrisSize = m_tris.size();
-		m_lastTrisIndicesSize = m_triIndices.size();
-
-		bgfx::Encoder* encoder = bgfx::begin();
-		encoder->setMarker("DebugDraw: Triangles");
-		if (bgfx::isValid(m_ddTrisVB))
-			encoder->setVertexBuffer(0, m_ddTrisVB);
-		if (bgfx::isValid(m_ddIndexBuffer))
-			encoder->setIndexBuffer(m_ddIndexBuffer, 0, static_cast<uint32_t>(m_triIndices.size()));
-		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
-		encoder->submit(0, s_shared.m_meshTileProgram);
-
-		m_tris.clear();
-		m_triIndices.clear();
-	}
 }
 
 bool ZoneRenderManager::GetDrawAreaVolumes() const
@@ -911,10 +615,10 @@ void ZoneNavMeshRender::Render()
 		m_dirty = false;
 	}
 
+	bgfx::Encoder* encoder = bgfx::begin();
+
 	if ((m_flags & ZoneNavMeshRender::DRAW_TILES) && isValid(m_indexBuffer) && isValid(m_tilePolysVB))
 	{
-		bgfx::Encoder* encoder = bgfx::begin();
-
 		encoder->setVertexBuffer(0, m_tilePolysVB);
 		encoder->setIndexBuffer(m_indexBuffer, m_tileIndices.first, m_tileIndices.second - m_tileIndices.first);
 		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
@@ -924,26 +628,14 @@ void ZoneNavMeshRender::Render()
 
 	if ((m_flags & ZoneNavMeshRender::DRAW_BOUNDARIES) && isValid(m_lineInstances))
 	{
-		bgfx::Encoder* encoder = bgfx::begin();
-
-		encoder->setVertexBuffer(0, s_shared.m_quad1VB);
-		encoder->setIndexBuffer(s_shared.m_quadIB);
-		encoder->setInstanceDataBuffer(m_lineInstances, 0, m_lineIndices);
-		encoder->setState(BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
-
-		encoder->submit(0, s_shared.m_linesProgram);
+		ThickLineVertex::Encode(encoder, m_lineInstances, 0, m_lineIndices,
+			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
 	}
 
 	if ((m_flags & ZoneNavMeshRender::DRAW_POLY_VERTICES) && isValid(m_pointsInstances))
 	{
-		bgfx::Encoder* encoder = bgfx::begin();
-
-		encoder->setVertexBuffer(0, s_shared.m_quad2VB);
-		encoder->setIndexBuffer(s_shared.m_quadIB);
-		encoder->setInstanceDataBuffer(m_pointsInstances, 0, m_pointsIndices);
-		encoder->setState(BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
-
-		encoder->submit(0, s_shared.m_pointsProgram);
+		ThickPointVertex::Encode(encoder, m_pointsInstances, 0, m_pointsIndices,
+			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
 	}
 
 	if (m_navMeshProject->IsLoaded())
@@ -978,6 +670,8 @@ void ZoneNavMeshRender::Render()
 			}
 		}
 	}
+
+	bgfx::end(encoder);
 }
 
 void ZoneNavMeshRender::DrawConvexVolumes(ZoneRenderDebugDraw* dd)
@@ -1148,8 +842,8 @@ void ZoneNavMeshRender::Build()
 	// Build navmesh tiles
 	std::vector<SimpleColoredVertex> navMeshTileVertices;
 	std::vector<uint32_t> navMeshTileIndices;
-	std::vector<LineInstanceVertex> polyBoundaryVertices;
-	std::vector<PointInstanceVertex> polyPointVertices;
+	std::vector<ThickLineVertex> polyBoundaryVertices;
+	std::vector<ThickPointVertex> polyPointVertices;
 
 	size_t numMeshTileVertices = 0;
 	size_t numPolyBoundaryVertices = 0;
@@ -1222,8 +916,8 @@ void ZoneNavMeshRender::Build()
 	{
 		// Create vertex buffer from gathered data.
 		m_tilePolysVB = bgfx::createVertexBuffer(bgfx::copy(navMeshTileVertices.data(),
-			static_cast<uint32_t>(navMeshTileVertices.size()) * SimpleColoredVertex::ms_layout.getStride()),
-			SimpleColoredVertex::ms_layout);
+			static_cast<uint32_t>(navMeshTileVertices.size()) * SimpleColoredVertex::layout.getStride()),
+			SimpleColoredVertex::layout);
 		m_tileIndices = { 0, static_cast<uint32_t>(navMeshTileIndices.size()) };
 		m_indexBuffer = bgfx::createIndexBuffer(
 			bgfx::copy(navMeshTileIndices.data(), static_cast<uint32_t>(navMeshTileIndices.size()) * sizeof(uint32_t)),
@@ -1234,8 +928,8 @@ void ZoneNavMeshRender::Build()
 	{
 		// Lines buffer
 		m_lineInstances = bgfx::createVertexBuffer(bgfx::copy(polyBoundaryVertices.data(),
-			static_cast<uint32_t>(polyBoundaryVertices.size()) * LineInstanceVertex::ms_layout.getStride()),
-			LineInstanceVertex::ms_layout);
+			static_cast<uint32_t>(polyBoundaryVertices.size()) * ThickLineVertex::layout.getStride()),
+			ThickLineVertex::layout);
 		m_lineIndices = static_cast<int>(polyBoundaryVertices.size());
 	}
 
@@ -1243,8 +937,8 @@ void ZoneNavMeshRender::Build()
 	{
 		// Points buffer
 		m_pointsInstances = bgfx::createVertexBuffer(bgfx::copy(polyPointVertices.data(),
-			static_cast<uint32_t>(polyPointVertices.size()) * PointInstanceVertex::ms_layout.getStride()),
-			PointInstanceVertex::ms_layout);
+			static_cast<uint32_t>(polyPointVertices.size()) * ThickPointVertex::layout.getStride()),
+			ThickPointVertex::layout);
 		m_pointsIndices = static_cast<int>(polyPointVertices.size());
 	}
 }
@@ -1373,7 +1067,7 @@ static float distancePtLine2d(const float* pt, const float* p, const float* q)
 	return dx * dx + dz * dz;
 }
 
-void ZoneNavMeshRender::BuildPolyBoundaries(std::vector<LineInstanceVertex>& vertices,
+void ZoneNavMeshRender::BuildPolyBoundaries(std::vector<ThickLineVertex>& vertices,
 	const dtMeshTile* tile, uint32_t color, float width, bool inner)
 {
 	static constexpr float threshold = 0.01f * 0.01f;

@@ -1,7 +1,6 @@
 #include "pch.h"
 #include "ResourceManager.h"
 
-
 #include <mq/base/Common.h>
 
 #include <bx/pixelformat.h>
@@ -12,20 +11,18 @@
 #include <bimg/bimg.h>
 #include <bimg/decode.h>
 
+#include "shaders/simple/fs_simple_color.bin.h"
+#include "shaders/simple/vs_simple_color.bin.h"
 #include "shaders/imgui/fs_imgui.bin.h"
 #include "shaders/imgui/vs_imgui.bin.h"
 #include "shaders/imgui/fs_imgui_image.bin.h"
 #include "shaders/imgui/vs_imgui_image.bin.h"
 #include "shaders/navmesh/fs_inputgeom.bin.h"
 #include "shaders/navmesh/vs_inputgeom.bin.h"
-#include "shaders/navmesh/fs_meshtile.bin.h"
-#include "shaders/navmesh/vs_meshtile.bin.h"
 #include "shaders/lines/fs_lines.bin.h"
 #include "shaders/lines/vs_lines.bin.h"
 #include "shaders/points/fs_points.bin.h"
 #include "shaders/points/vs_points.bin.h"
-#include "shaders/areavolume/fs_areavolume.bin.h"
-#include "shaders/areavolume/vs_areavolume.bin.h"
 #include "shaders/staticmesh/fs_staticmesh.bin.h"
 #include "shaders/staticmesh/vs_staticmesh.bin.h"
 #include "shaders/billboard/fs_billboard.bin.h"
@@ -56,16 +53,17 @@ struct EmbeddedShaderInfo
 };
 
 static EmbeddedShaderInfo s_embeddedShaders[] = {
+	EMBEDDED_SHADER(simple_color),
 	EMBEDDED_SHADER(imgui),
 	EMBEDDED_SHADER(imgui_image),
 	EMBEDDED_SHADER(inputgeom),
-	EMBEDDED_SHADER(meshtile),
 	EMBEDDED_SHADER(lines),
 	EMBEDDED_SHADER(points),
-	EMBEDDED_SHADER(areavolume),
 	EMBEDDED_SHADER(staticmesh),
 	EMBEDDED_SHADER(billboard),
 };
+
+static_assert(lengthof(s_embeddedShaders) == static_cast<size_t>(ShaderProgram::Count), "Embedded shader count mismatch.");
 
 //============================================================================
 
@@ -317,12 +315,11 @@ bimg::ImageContainer* ResourceManager::LoadImage(std::string_view filePath, bgfx
 	return bimg::imageParse(g_allocator, data, size, static_cast<bimg::TextureFormat::Enum>(dstFormat));
 }
 
-bgfx::ProgramHandle ResourceManager::GetProgramHandle(std::string_view programName)
+bgfx::ProgramHandle ResourceManager::GetProgramHandle(ShaderProgram shaderProgram)
 {
-	for (const ShaderProgram& shaderEntry : m_shaders)
+	if (shaderProgram < ShaderProgram::Count)
 	{
-		if (programName == shaderEntry.name)
-			return shaderEntry.handle;
+		return m_shaders[static_cast<size_t>(shaderProgram)].handle;
 	}
 
 	return BGFX_INVALID_HANDLE;
@@ -381,9 +378,10 @@ bool ResourceManager::LoadShaders()
 	for (const EmbeddedShaderInfo& esi : s_embeddedShaders)
 	{
 		bgfx::ProgramHandle programHandle = CreateEmbeddedProgram(&esi);
+	
 		if (bgfx::isValid(programHandle))
 		{
-			m_shaders.push_back(ShaderProgram{ .name = esi.name, .handle = programHandle });
+			m_shaders.push_back(ShaderProgramData{ .name = esi.name, .handle = programHandle });
 		}
 		else
 		{
@@ -403,7 +401,7 @@ bool ResourceManager::LoadShaders()
 
 void ResourceManager::FreeShaders()
 {
-	for (const ShaderProgram& shaderEntry : m_shaders)
+	for (const ShaderProgramData& shaderEntry : m_shaders)
 	{
 		bgfx::destroy(shaderEntry.handle);
 	}

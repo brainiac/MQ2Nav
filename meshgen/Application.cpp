@@ -163,6 +163,7 @@ bool Application::InitSystem()
 		return false;
 	if (!g_resourceMgr->Initialize())
 		return false;
+	g_render->InitStatic();
 
 	InitImGui();
 

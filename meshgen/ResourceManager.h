@@ -8,6 +8,20 @@
 
 namespace bx { struct FileReaderI; }
 
+enum class ShaderProgram
+{
+	Simple_Color,
+	ImGui,
+	ImGui_Image,
+	Navmesh_InputGeo,
+	Primitives_Lines,
+	Primitives_Points,
+	StaticMesh,
+	Billboard,
+
+	Count,
+};
+
 class ResourceManager
 {
 public:
@@ -32,7 +46,7 @@ public:
 
 	bimg::ImageContainer* LoadImage(std::string_view filePath, bgfx::TextureFormat::Enum dstFormat);
 
-	bgfx::ProgramHandle GetProgramHandle(std::string_view programName);
+	bgfx::ProgramHandle GetProgramHandle(ShaderProgram shaderProgram);
 
 	void Unload(void* ptr);
 
@@ -42,12 +56,12 @@ private:
 
 	std::unique_ptr<bx::FileReaderI> m_fileReader;
 
-	struct ShaderProgram
+	struct ShaderProgramData
 	{
 		const char* name;
 		bgfx::ProgramHandle handle;
 	};
-	std::vector<ShaderProgram> m_shaders;
+	std::vector<ShaderProgramData> m_shaders;
 
 };
 

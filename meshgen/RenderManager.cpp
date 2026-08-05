@@ -201,6 +201,12 @@ void RenderManager::Shutdown()
 	bgfx::shutdown();
 }
 
+void RenderManager::InitStatic()
+{
+	// FIXME: really need to clean up this init order stuff
+	ZoneRenderManager::InitShared();
+}
+
 void RenderManager::BeginFrame(float timeDelta, const Camera& camera)
 {
 	m_viewModelProjMtx = camera.GetViewProjMtx();

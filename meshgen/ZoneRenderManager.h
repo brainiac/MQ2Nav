@@ -5,7 +5,6 @@
 #include "bgfx/bgfx.h"
 #include "entt/entity/fwd.hpp"
 #include "glm/glm.hpp"
-#include "imgui/imgui.h"
 #include "recast/DebugUtils/Include/DebugDraw.h"
 #include "recast/Detour/Include/DetourNavMesh.h"
 
@@ -20,6 +19,7 @@ class dtNavMeshQuery;
 class NavMesh;
 class NavMeshProject;
 
+class RenderDebugDraw;
 class ZoneInputGeometryRender;
 class ZoneNavMeshRender;
 class ZoneProject;
@@ -50,17 +50,10 @@ struct ZoneRenderShared
 	bgfx::ProgramHandle m_inputGeoProgram = BGFX_INVALID_HANDLE;
 	bgfx::ProgramHandle m_meshTileProgram = BGFX_INVALID_HANDLE;
 
-	// Primitives implementation
-	bgfx::ProgramHandle m_pointsProgram = BGFX_INVALID_HANDLE;
-	bgfx::ProgramHandle m_linesProgram = BGFX_INVALID_HANDLE;
-	bgfx::VertexBufferHandle m_quad1VB = BGFX_INVALID_HANDLE;   // unit quad for lines
-	bgfx::VertexBufferHandle m_quad2VB = BGFX_INVALID_HANDLE;   // unit quad for points
-	bgfx::IndexBufferHandle m_quadIB = BGFX_INVALID_HANDLE;
 
 	void init();
 	void shutdown();
 };
-
 
 struct SimpleColoredTexturedVertex
 {
@@ -75,95 +68,6 @@ struct SimpleColoredTexturedVertex
 				.add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
 				.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
 				.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
-			.end();
-	}
-
-	inline static bgfx::VertexLayout ms_layout;
-};
-
-struct SimpleColoredVertex
-{
-	glm::vec3 pos;
-	uint32_t  color;
-
-	static void init()
-	{
-		ms_layout
-			.begin()
-				.add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-				.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
-			.end();
-	}
-
-	SimpleColoredVertex() = default;
-	SimpleColoredVertex(glm::vec3 pos, uint32_t color) : pos(pos), color(color) {}
-
-	inline static bgfx::VertexLayout ms_layout;
-};
-
-struct LineInstanceVertex
-{
-	glm::vec4 linePosWidthA;
-	glm::vec4 lineColA;
-	glm::vec4 linePosWidthB;
-	glm::vec4 lineColB;
-
-	LineInstanceVertex(glm::vec3 posA, float widthA, ImColor colA, glm::vec3 posB, float widthB, ImColor colB)
-		: linePosWidthA(posA.x, posA.y, posA.z, widthA)
-		, lineColA(colA.Value.x, colA.Value.y, colA.Value.z, colA.Value.w)
-		, linePosWidthB(posB.x, posB.y, posB.z, widthB)
-		, lineColB(colB.Value.x, colB.Value.y, colB.Value.z, colB.Value.w)
-	{
-	}
-
-	LineInstanceVertex(const glm::vec3& posA, float widthA, const glm::vec4& colA,
-		const glm::vec3& posB, float widthB, const glm::vec4& colB)
-		: linePosWidthA(posA.x, posA.y, posA.z, widthA)
-		, lineColA(colA)
-		, linePosWidthB(posB.x, posB.y, posB.z, widthB)
-		, lineColB(colB)
-	{
-	}
-
-	LineInstanceVertex(glm::vec3 posA, float widthA, ImColor colA)
-		: linePosWidthA(posA.x, posA.y, posA.z, widthA)
-		, lineColA(colA.Value.x, colA.Value.y, colA.Value.z, colA.Value.w)
-	{
-	}
-
-	static void init()
-	{
-		ms_layout
-			.begin()
-				.add(bgfx::Attrib::TexCoord7, 4, bgfx::AttribType::Float)
-				.add(bgfx::Attrib::TexCoord6, 4, bgfx::AttribType::Float)
-				.add(bgfx::Attrib::TexCoord5, 4, bgfx::AttribType::Float)
-				.add(bgfx::Attrib::TexCoord4, 4, bgfx::AttribType::Float)
-			.end();
-	}
-
-	inline static bgfx::VertexLayout ms_layout;
-};
-
-struct PointInstanceVertex
-{
-	glm::vec4 pos;
-	glm::vec4 color;
-	glm::vec4 width;
-
-	PointInstanceVertex(const glm::vec3& pos, float width, ImColor color)
-		: pos(pos.x, pos.y, pos.z, 1.0f)
-		, color(color.Value.x, color.Value.y, color.Value.z, color.Value.w)
-		, width(width, 0, 0, 0)
-	{}
-
-	static void init()
-	{
-		ms_layout
-			.begin()
-				.add(bgfx::Attrib::TexCoord7, 4, bgfx::AttribType::Float)
-				.add(bgfx::Attrib::TexCoord6, 4, bgfx::AttribType::Float)
-				.add(bgfx::Attrib::TexCoord5, 4, bgfx::AttribType::Float)
 			.end();
 	}
 
@@ -189,6 +93,7 @@ public:
 	void Rebuild();
 
 	ZoneRenderShared* GetShared();
+	RenderDebugDraw* GetDebugDraw() const;
 
 	void OnNavMeshChanged(const std::shared_ptr<NavMeshProject>& navMesh);
 
@@ -200,8 +105,8 @@ public:
 
 	RenderBatchManager* GetRenderBatchManager() const { return m_renderBatchManager.get(); }
 
-	float GetPointSize() const { return m_pointSize; }
-	void SetPointSize(float pointSize) { m_pointSize = pointSize; }
+	float GetPointSize() const;
+	void SetPointSize(float pointSize);
 
 	bool GetDrawCollisionMesh() const { return m_drawCollisionMesh; }
 	void SetDrawCollisionMesh(bool draw) { m_drawCollisionMesh = draw; }
@@ -238,8 +143,6 @@ private:
 	void DrawGrid();
 	void RenderEntities();
 
-	void RenderDebugDraw();
-
 private:
 	ZoneProject* m_project;
 	std::shared_ptr<NavMeshProject> m_navMeshProj;
@@ -250,6 +153,7 @@ private:
 	bool m_useVertexTints = true;
 	bool m_usePointLightShading = true;
 
+	std::unique_ptr<RenderDebugDraw> m_debugDraw;
 	std::unique_ptr<ZoneInputGeometryRender> m_zoneInputGeometry;
 	std::unique_ptr<ZoneNavMeshRender> m_navMeshRender;
 	std::unique_ptr<AreaVolumeRenderSystem> m_areaVolumeSystem;
@@ -259,21 +163,6 @@ private:
 	std::unique_ptr<SkeletalMeshRenderSystem> m_skeletalMeshSystem;
 	std::unique_ptr<RenderBatchManager> m_renderBatchManager;
 	GeometryRenderMode m_geometryRenderMode = GeometryRenderMode::Models;
-	float m_pointSize = 0.5f;
-
-	std::vector<PointInstanceVertex> m_points;
-	size_t m_lastPointsSize = 0;
-	std::vector<LineInstanceVertex> m_lines;
-	size_t m_lastLinesSize = 0;
-	std::vector<SimpleColoredVertex> m_tris;
-	size_t m_lastTrisSize = 0;
-	std::vector<uint16_t> m_triIndices;
-	size_t m_lastTrisIndicesSize = 0;
-
-	bgfx::DynamicVertexBufferHandle m_ddPointsVB = BGFX_INVALID_HANDLE;
-	bgfx::DynamicVertexBufferHandle m_ddLinesVB = BGFX_INVALID_HANDLE;
-	bgfx::DynamicVertexBufferHandle m_ddTrisVB = BGFX_INVALID_HANDLE;
-	bgfx::DynamicIndexBufferHandle m_ddIndexBuffer = BGFX_INVALID_HANDLE;
 
 	glm::vec4 m_constantAmbientColor;
 };
@@ -283,7 +172,7 @@ extern ZoneRenderManager* g_zoneRenderManager;
 class ZoneRenderDebugDraw : public duDebugDraw
 {
 public:
-	ZoneRenderDebugDraw(ZoneRenderManager* render);
+	ZoneRenderDebugDraw(ZoneRenderManager* renderMgr);
 	virtual ~ZoneRenderDebugDraw() override;
 
 	virtual void depthMask(bool) override {}
@@ -302,17 +191,15 @@ public:
 
 	virtual unsigned int polyToCol(const dtPoly* poly) override;
 
-
 private:
-	ZoneRenderManager* m_render;
+	ZoneRenderManager* m_renderMgr;
+	RenderDebugDraw* m_render;
 
 	// last pos and color
 	duDebugDrawPrimitives m_type = DU_DRAW_POINTS;
-	glm::vec3 m_lastPos{ 0, 0, 0 };
 	unsigned int m_lastColor = 0;
-	bool m_first = false;
 	float m_width = 1.0f;
-	int m_numVertices = 0;
+
 };
 
 // This is basically just a simple mesh without textures.
@@ -337,7 +224,7 @@ private:
 	int m_numIndices = 0;
 };
 
-struct LineInstanceVertex;
+struct ThickLineVertex;
 struct SimpleColoredVertex;
 
 class ZoneNavMeshRender
@@ -415,7 +302,7 @@ private:
 	void BuildMeshTile(std::vector<SimpleColoredVertex>& vertices, std::vector<uint32_t>& indices,
 		dtPolyRef base, const dtNavMesh& mesh, const dtNavMeshQuery* query, const dtMeshTile* tile, uint8_t flags);
 	
-	void BuildPolyBoundaries(std::vector<LineInstanceVertex>& vertices,
+	void BuildPolyBoundaries(std::vector<ThickLineVertex>& vertices,
 		const dtMeshTile* tile, uint32_t color, float width, bool inner);
 
 	ZoneRenderManager* m_mgr;

@@ -5,13 +5,11 @@
 #include "pch.h"
 #include "RenderBatchManager.h"
 
-#include "meshgen/RenderBatch.h"
 #include "meshgen/ResourceManager.h"
 #include "meshgen/MGBitmap.h"
 #include "meshgen/ZoneRenderManager.h"
 
 #include "eqglib/eqg_material.h"
-
 #include "glm/gtc/type_ptr.hpp"
 
 glm::vec4 g_globalAmbient = { 0.5f, 0.5f, 0.5f, 1.0f };
@@ -19,6 +17,25 @@ glm::vec4 g_globalAmbient = { 0.5f, 0.5f, 0.5f, 1.0f };
 glm::vec4 g_directionalLightColor = { 1.0f, 1.0f, 1.0f, 1.0f };
 glm::vec4 g_directionalLightBounceColor = { 0.0f, 0.0f, 0.0f, 0.0f };
 glm::vec4 g_directionalLightNormal = { 0, -0.707f, -0.707f, 1.0f };
+
+static bgfx::VertexLayout s_staticMeshVertexLayout;
+
+void StaticMeshVertex::Init()
+{
+	s_staticMeshVertexLayout
+		.begin()
+		.add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+		.add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
+		.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+		.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+		.add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true)
+		.end();
+}
+
+bgfx::VertexLayout& StaticMeshVertex::GetLayout()
+{
+	return s_staticMeshVertexLayout;
+}
 
 static glm::mat4 computeWorldInverseTranspose(const glm::mat4& worldMatrix)
 {
@@ -36,7 +53,7 @@ RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
 	m_renderManager = renderManager;
 
 	// Load shader program
-	m_program = g_resourceMgr->GetProgramHandle("staticmesh");
+	m_program = g_resourceMgr->GetProgramHandle(ShaderProgram::StaticMesh);
 
 	// Create uniforms
 	m_texColorSampler = bgfx::createUniform("s_texColor", bgfx::UniformType::Sampler);

@@ -18,6 +18,7 @@
     <ClCompile Include="BackgroundTaskManager.cpp" />
     <ClCompile Include="Camera.cpp" />
     <ClCompile Include="ChunkyTriMesh.cpp" />
+    <ClCompile Include="CommonShaders.cpp" />
     <ClCompile Include="ConvexVolumeTool.cpp" />
     <ClCompile Include="ApplicationConfig.cpp" />
     <ClCompile Include="Application.cpp" />
@@ -29,8 +30,8 @@
     <ClCompile Include="MGHierarchicalModel.cpp" />
     <ClCompile Include="MGTerrain.cpp" />
     <ClCompile Include="MGTerrainTile.cpp" />
-    <ClCompile Include="RenderBatch.cpp" />
     <ClCompile Include="RenderBatchManager.cpp" />
+    <ClCompile Include="RenderDebugDraw.cpp" />
     <ClCompile Include="StaticMeshRenderSystem.cpp" />
     <ClCompile Include="SkeletalMeshRenderSystem.cpp" />
     <ClCompile Include="ViewPanel.cpp" />
@@ -82,6 +83,7 @@
     <ClInclude Include="BackgroundTaskManager.h" />
     <ClInclude Include="Camera.h" />
     <ClInclude Include="ChunkyTriMesh.h" />
+    <ClInclude Include="CommonShaders.h" />
     <ClInclude Include="Components.h" />
     <ClInclude Include="ConvexVolumeTool.h" />
     <ClInclude Include="ApplicationConfig.h" />
@@ -94,8 +96,50 @@
     <ClInclude Include="MGHierarchicalModel.h" />
     <ClInclude Include="MGTerrain.h" />
     <ClInclude Include="MGTerrainTile.h" />
-    <ClInclude Include="RenderBatch.h" />
     <ClInclude Include="RenderBatchManager.h" />
+    <ClInclude Include="RenderDebugDraw.h" />
+    <ClInclude Include="shaders\billboard\fs_billboard.bin.h">
+      <DependentUpon>shaders\billboard\fs_billboard.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\billboard\vs_billboard.bin.h">
+      <DependentUpon>shaders\billboard\vs_billboard.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\lines\fs_lines.bin.h">
+      <DependentUpon>shaders\lines\fs_lines.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\lines\vs_lines.bin.h">
+      <DependentUpon>shaders\lines\vs_lines.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\fs_barycentric.bin.h">
+      <DependentUpon>shaders\navmesh\fs_barycentric.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\fs_inputgeom.bin.h">
+      <DependentUpon>shaders\navmesh\fs_inputgeom.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\vs_barycentric.bin.h">
+      <DependentUpon>shaders\navmesh\vs_barycentric.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\vs_inputgeom.bin.h">
+      <DependentUpon>shaders\navmesh\vs_inputgeom.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\points\fs_points.bin.h">
+      <DependentUpon>shaders\points\fs_points.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\points\vs_points.bin.h">
+      <DependentUpon>shaders\points\vs_points.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\simple\fs_simple_color.bin.h">
+      <DependentUpon>shaders\simple\fs_simple_color.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\simple\vs_simple_color.bin.h">
+      <DependentUpon>shaders\simple\vs_simple_color.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\staticmesh\fs_staticmesh.bin.h">
+      <DependentUpon>shaders\staticmesh\fs_staticmesh.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\staticmesh\vs_staticmesh.bin.h">
+      <DependentUpon>shaders\staticmesh\vs_staticmesh.sc</DependentUpon>
+    </ClInclude>
     <ClInclude Include="StaticMeshRenderSystem.h" />
     <ClInclude Include="SkeletalMeshRenderSystem.h" />
     <ClInclude Include="ViewPanel.h" />
@@ -105,15 +149,23 @@
     <ClInclude Include="ImGuiWidgets.h" />
     <ClInclude Include="imgui\fonts\IconsLucide.h" />
     <ClInclude Include="imgui\fonts\IconsLucide.h_lucide.ttf.h" />
-    <ClInclude Include="imgui\fs_imgui.bin.h" />
-    <ClInclude Include="imgui\fs_imgui_image.bin.h" />
+    <ClInclude Include="imgui\fs_imgui.bin.h">
+      <DependentUpon>imgui\fs_imgui.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="imgui\fs_imgui_image.bin.h">
+      <DependentUpon>imgui\fs_imgui_image.sc</DependentUpon>
+    </ClInclude>
     <ClInclude Include="imgui\imgui_impl.h" />
     <ClInclude Include="imgui\imgui_impl_bgfx.h" />
     <ClInclude Include="imgui\imgui_impl_sdl2.h" />
     <ClInclude Include="imgui\imgui_utilities.h" />
     <ClInclude Include="imgui\scoped_helpers.h" />
-    <ClInclude Include="imgui\vs_imgui.bin.h" />
-    <ClInclude Include="imgui\vs_imgui_image.bin.h" />
+    <ClInclude Include="imgui\vs_imgui.bin.h">
+      <DependentUpon>imgui\vs_imgui.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="imgui\vs_imgui_image.bin.h">
+      <DependentUpon>imgui\vs_imgui_image.sc</DependentUpon>
+    </ClInclude>
     <ClInclude Include="Application.h" />
     <ClInclude Include="Logging.h" />
     <ClInclude Include="MGBitmap.h" />
@@ -184,24 +236,29 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="engine\common.sh" />
-    <None Include="engine\debugdraw\fs_debugdraw_fill.sc" />
-    <None Include="engine\debugdraw\fs_debugdraw_fill_lit.sc" />
-    <None Include="engine\debugdraw\fs_debugdraw_fill_texture.sc" />
-    <None Include="engine\debugdraw\fs_debugdraw_lines.sc" />
-    <None Include="engine\debugdraw\fs_debugdraw_lines_stipple.sc" />
-    <None Include="engine\debugdraw\varying.def.sc" />
-    <None Include="engine\debugdraw\vs_debugdraw_fill.sc" />
-    <None Include="engine\debugdraw\vs_debugdraw_fill_lit.sc" />
-    <None Include="engine\debugdraw\vs_debugdraw_fill_lit_mesh.sc" />
-    <None Include="engine\debugdraw\vs_debugdraw_fill_mesh.sc" />
-    <None Include="engine\debugdraw\vs_debugdraw_fill_texture.sc" />
-    <None Include="engine\debugdraw\vs_debugdraw_lines.sc" />
-    <None Include="engine\debugdraw\vs_debugdraw_lines_stipple.sc" />
     <None Include="engine\shaderlib.sh" />
     <None Include="imgui\fs_imgui.sc" />
     <None Include="imgui\fs_imgui_image.sc" />
     <None Include="imgui\vs_imgui.sc" />
     <None Include="imgui\vs_imgui_image.sc" />
+    <None Include="shaders\billboard\fs_billboard.sc" />
+    <None Include="shaders\billboard\varying.def.sc" />
+    <None Include="shaders\billboard\vs_billboard.sc" />
+    <None Include="shaders\imgui\varying.def.sc" />
+    <None Include="shaders\lines\fs_lines.sc" />
+    <None Include="shaders\lines\varying.def.sc" />
+    <None Include="shaders\lines\vs_lines.sc" />
+    <None Include="shaders\navmesh\fs_barycentric.sc" />
+    <None Include="shaders\navmesh\fs_inputgeom.sc" />
+    <None Include="shaders\navmesh\varying.def.sc" />
+    <None Include="shaders\navmesh\vs_barycentric.sc" />
+    <None Include="shaders\navmesh\vs_inputgeom.sc" />
+    <None Include="shaders\points\fs_points.sc" />
+    <None Include="shaders\points\varying.def.sc" />
+    <None Include="shaders\points\vs_points.sc" />
+    <None Include="shaders\simple\fs_simple_color.sc" />
+    <None Include="shaders\simple\varying.def.sc" />
+    <None Include="shaders\simple\vs_simple_color.sc" />
     <None Include="shaders\staticmesh\fs_staticmesh.sc" />
     <None Include="shaders\staticmesh\varying.def.sc" />
     <None Include="shaders\staticmesh\vs_staticmesh.sc" />

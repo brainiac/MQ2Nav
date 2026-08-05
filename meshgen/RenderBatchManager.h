@@ -3,13 +3,50 @@
 //
 
 #pragma once
+#include "glm/vec2.hpp"
+#include "glm/vec3.hpp"
+#include "glm/vec4.hpp"
 
-#include <glm/vec4.hpp>
+#include <cstdint>
 
 class ZoneRenderManager;
 struct MaterialBatch;
 
+namespace bgfx
+{
+	struct VertexLayout;
+}
+
+namespace eqg
+{
+	class Material;
+}
+
 static constexpr int MAX_POINT_LIGHTS = 3;
+
+// Material batch for rendering
+struct MaterialBatch
+{
+	eqg::Material* material = nullptr;  // Material for this batch
+	uint32_t startIndex = 0;            // Start index in index buffer
+	uint32_t indexCount = 0;            // Number of indices in this batch
+
+	bool isAlphaBlend = false;
+	bool isTint = false;
+};
+
+// Vertex format for static mesh rendering
+struct StaticMeshVertex
+{
+	glm::vec3 position;
+	glm::vec3 normal;
+	glm::vec2 uv;
+	uint32_t  colorDiffuse;  // ABGR
+	uint32_t  colorTint;
+
+	static void Init();
+	static bgfx::VertexLayout& GetLayout();
+};
 
 struct ActivePointLights
 {

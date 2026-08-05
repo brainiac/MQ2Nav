@@ -5,6 +5,7 @@
 #include "pch.h"
 #include "InvisibleWallRenderSystem.h"
 
+#include "meshgen/CommonShaders.h"
 #include "meshgen/Components.h"
 #include "meshgen/EQComponents.h"
 #include "meshgen/ResourceManager.h"
@@ -19,8 +20,8 @@ InvisibleWallRenderSystem::InvisibleWallRenderSystem(ZoneRenderManager* renderMa
 {
 	m_renderManager = renderManager;
 
-	m_volumeProgram = g_resourceMgr->GetProgramHandle("areavolume");
-	m_linesProgram = g_resourceMgr->GetProgramHandle("lines");
+	m_volumeProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Simple_Color);
+	m_linesProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Primitives_Lines);
 }
 
 InvisibleWallRenderSystem::~InvisibleWallRenderSystem()
@@ -124,7 +125,7 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 
 	std::vector<SimpleColoredVertex> allVertices;
 	std::vector<uint16_t> allIndices;
-	std::vector<LineInstanceVertex> allLineInstances;
+	std::vector<ThickLineVertex> allLineInstances;
 
 	// Query all visible invisible wall entities
 	auto view = m_registry->view<InvisibleWallComponent, InvisibleWallRenderComponent>();
@@ -243,7 +244,7 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 	{
 		m_volumeVB = bgfx::createVertexBuffer(
 			bgfx::copy(allVertices.data(), static_cast<uint32_t>(allVertices.size() * sizeof(SimpleColoredVertex))),
-			SimpleColoredVertex::ms_layout);
+			SimpleColoredVertex::layout);
 
 		m_volumeIB = bgfx::createIndexBuffer(
 			bgfx::copy(allIndices.data(), static_cast<uint32_t>(allIndices.size() * sizeof(uint16_t))));
@@ -254,8 +255,8 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 	if (!allLineInstances.empty())
 	{
 		m_outlineVB = bgfx::createVertexBuffer(
-			bgfx::copy(allLineInstances.data(), static_cast<uint32_t>(allLineInstances.size() * sizeof(LineInstanceVertex))),
-			LineInstanceVertex::ms_layout);
+			bgfx::copy(allLineInstances.data(), static_cast<uint32_t>(allLineInstances.size() * sizeof(ThickLineVertex))),
+			ThickLineVertex::layout);
 
 		m_edgeCount = static_cast<uint32_t>(allLineInstances.size());
 	}
@@ -282,11 +283,11 @@ void InvisibleWallRenderSystem::Render()
 	if (!bgfx::isValid(m_volumeVB) || !bgfx::isValid(m_volumeIB))
 		return;
 
+	bgfx::Encoder* encoder = bgfx::begin();
+
 	// Render filled volumes
 	if (m_indexCount > 0)
 	{
-		bgfx::Encoder* encoder = bgfx::begin();
-
 		encoder->setVertexBuffer(0, m_volumeVB);
 		encoder->setIndexBuffer(m_volumeIB, 0, m_indexCount);
 		encoder->setState(
@@ -299,15 +300,10 @@ void InvisibleWallRenderSystem::Render()
 	// Render outlines
 	if (bgfx::isValid(m_outlineVB) && m_edgeCount > 0)
 	{
-		bgfx::Encoder* encoder = bgfx::begin();
-
-		encoder->setVertexBuffer(0, g_zoneRenderManager->GetShared()->m_quad1VB);
-		encoder->setIndexBuffer(g_zoneRenderManager->GetShared()->m_quadIB);
-		encoder->setInstanceDataBuffer(m_outlineVB, 0, m_edgeCount);
-		encoder->setState(BGFX_STATE_MSAA |
-			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
+		ThickLineVertex::Encode(encoder, m_outlineVB, 0, m_edgeCount,
+			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
 			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
-
-		encoder->submit(0, m_linesProgram);
 	}
+
+	bgfx::end(encoder);
 }

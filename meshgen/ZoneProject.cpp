@@ -185,7 +185,6 @@ ZoneProject::ZoneProject(Editor* editor, const std::string& name)
 	, m_displayName(name)
 {
 	m_renderManager = std::make_unique<ZoneRenderManager>(this);
-	m_renderManager->InitShared();
 
 	m_scene = std::make_shared<Scene>(m_zoneShortName);
 

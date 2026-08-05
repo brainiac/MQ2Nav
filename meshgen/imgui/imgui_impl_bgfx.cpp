@@ -259,8 +259,8 @@ void ImGui_ImplBgfx_Init()
 	ImGuiIO& io = ImGui::GetIO();
 	io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
 
-	s_program = g_resourceMgr->GetProgramHandle("imgui");
-	s_imageProgram = g_resourceMgr->GetProgramHandle("imgui_image");
+	s_program = g_resourceMgr->GetProgramHandle(ShaderProgram::ImGui);
+	s_imageProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::ImGui_Image);
 
 	s_imageLodEnabled = bgfx::createUniform("u_imageLodEnabled", bgfx::UniformType::Vec4);
 

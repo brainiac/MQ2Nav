@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "meshgen/RenderBatch.h"
+#include "meshgen/RenderBatchManager.h"
 #include "eqglib/eqg_geometry.h"
 
 #include "bgfx/bgfx.h"

@@ -12,6 +12,180 @@
 
 #include <map>
 
+MGSimpleModelDefinition::MGSimpleModelDefinition()
+{
+}
+
+MGSimpleModelDefinition::~MGSimpleModelDefinition()
+{
+}
+
+struct MaterialNode
+{
+	uint32_t materialIndex;
+	std::vector<eqg::SFace*> faces;
+	std::vector<int> vertexRemap;
+	uint32_t numVerts = 0;
+};
+
+void MGSimpleModelDefinition::CreateBuffers()
+{
+	if (m_vertices.empty() || m_faces.empty())
+	{
+		return;
+	}
+
+	std::unordered_map<uint32_t, MaterialNode> materialNodes;
+
+	for (size_t nFace = 0; nFace < m_faces.size(); ++nFace)
+	{
+		eqg::SFace& face = m_faces[nFace];
+
+		auto [iter, inserted] = materialNodes.try_emplace(face.materialIndex);
+		MaterialNode* matNode = &iter->second;
+		if (inserted)
+		{
+			matNode->materialIndex = face.materialIndex;
+			matNode->vertexRemap = std::vector<int>(m_vertices.size(), -1);
+		}
+
+		matNode->faces.push_back(&face);
+
+		for (int i = 0; i < 3; ++i)
+		{
+			int index = face.indices[i];
+
+			if (matNode->vertexRemap[index] == -1)
+			{
+				matNode->vertexRemap[index] = matNode->numVerts++;
+			}
+		}
+	}
+
+	for (auto& [matIndex, matNode] : materialNodes)
+	{
+		if (matIndex == 0xffff || matIndex == 0xffffffff)
+			continue;
+
+		eqg::Material* material = m_materialPalette->GetMaterial(matIndex);
+		if (!material)
+			continue;
+
+		eqg::STextureSet* textureSet = material->GetTextureSet();
+		bool twoSided = material->IsTwoSided();
+		eqg::EMaterialType matType = material->GetType();
+		eqg::ERenderMaterial renderMat = static_cast<eqg::ERenderMaterial>(material->GetRenderMaterial());
+		bool hasBumpMap = material->HasBumpMap();
+		bool hasVertexTint = material->HasVertexTint();
+		bool has2UV = false;
+
+		switch (material->GetType())
+		{
+		case eqg::MaterialType_OpaqueC1_2UV:
+		case eqg::MaterialType_OpaqueCB1_2UV:
+		case eqg::MaterialType_OpaqueCBSG1_2UV:
+		case eqg::MaterialType_OpaqueBlend:
+		case eqg::MaterialType_OpaqueBlendNoBump:
+		case eqg::MaterialType_OpaqueFull_2UV:
+		case eqg::MaterialType_OpaqueBump_2UV:
+		case eqg::MaterialType_OpaqueSB_2UV:
+		case eqg::MaterialType_OpaqueGB_2UV:
+		case eqg::MaterialType_OpaqueRB_2UV:
+			has2UV = true;
+			break;
+
+		case eqg::MaterialType_Normal:
+			if (material->IsTransparent())
+				continue;
+
+		default: break;
+		}
+
+
+	}
+
+	std::vector<StaticMeshVertex> vertices;
+	std::vector<uint32_t> indices;
+	std::vector<MaterialBatch> materialBatches;
+
+
+	// Build vertex buffer
+	vertices.reserve(m_vertices.size());
+
+	bool hasUVs = !m_uvs.empty();
+	bool hasNormals = !m_normals.empty();
+	bool hasTint = !m_colorTint.empty();
+
+	for (size_t i = 0; i < m_vertices.size(); ++i)
+	{
+		StaticMeshVertex v;
+		v.position = m_vertices[i];
+		v.normal = hasNormals ? m_normals[i] : glm::vec3(0.0f, 1.0f, 0.0f);
+		v.uv = hasUVs ? m_uvs[i] : glm::vec2(0.0f, 0.0f);
+
+		v.colorDiffuse = 0xFF000000;
+
+		if (hasTint)
+		{
+			v.colorTint = mq::MQColor(m_colorTint[i]).ToABGR();
+		}
+		else
+		{
+			v.colorTint = 0xFFFFFFFF;
+		}
+
+		vertices.push_back(v);
+	}
+
+	// Group faces by material index for batched rendering
+	std::map<int16_t, std::vector<uint32_t>> facesByMaterial;
+	for (const auto& face : m_faces)
+	{
+		facesByMaterial[face.materialIndex].push_back(face.indices.x);
+		facesByMaterial[face.materialIndex].push_back(face.indices.y);
+		facesByMaterial[face.materialIndex].push_back(face.indices.z);
+	}
+
+	// Build index buffer in material order and create batches
+	indices.reserve(m_faces.size() * 3);
+
+	eqg::MaterialPalette* palette = m_materialPalette.get();
+
+	for (auto& [matIndex, matIndices] : facesByMaterial)
+	{
+		MaterialBatch batch;
+		batch.startIndex = static_cast<uint32_t>(indices.size());
+		batch.indexCount = static_cast<uint32_t>(matIndices.size());
+
+		if (palette && matIndex >= 0 && matIndex < static_cast<int16_t>(palette->GetNumMaterials()))
+		{
+			batch.material = palette->GetMaterial(matIndex);
+			if (batch.material)
+			{
+				batch.isAlphaBlend = batch.material->IsAlphaBlend()
+					|| batch.material->IsAdditiveAlpha();
+				batch.isTint = batch.material->m_hasVertexTint;
+			}
+		}
+
+		indices.insert(indices.end(), matIndices.begin(), matIndices.end());
+		materialBatches.push_back(batch);
+	}
+
+	if (vertices.empty() || indices.empty())
+	{
+		SPDLOG_DEBUG("StaticMeshData::Build: No valid geometry for '{}'", m_tag);
+		return;
+	}
+
+	SPDLOG_TRACE("StaticMeshData::Build: Built data for '{}' ({} verts, {} indices, {} batches)",
+		m_tag, m_vertices.size(), indices.size(), materialBatches.size());
+}
+
+void MGSimpleModelDefinition::DestroyBuffers()
+{
+}
+
 MGSimpleModel::MGSimpleModel()
 {
 }

@@ -6,6 +6,7 @@
 #include "meshgen/PointLightRenderSystem.h"
 
 #include "meshgen/Application.h"
+#include "meshgen/CommonShaders.h"
 #include "meshgen/Components.h"
 #include "meshgen/EQComponents.h"
 #include "meshgen/ResourceManager.h"
@@ -52,7 +53,7 @@ PointLightRenderSystem::PointLightRenderSystem(ZoneRenderManager* renderManager)
 {
 	m_renderManager = renderManager;
 
-	m_billboardProgram = g_resourceMgr->GetProgramHandle("billboard");
+	m_billboardProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Billboard);
 	m_texColorUniform = bgfx::createUniform("s_texColor", bgfx::UniformType::Sampler);
 	m_iconFont = LCIconFont;
 
@@ -230,12 +231,14 @@ void PointLightRenderSystem::Render()
 
 	bgfx::Encoder* encoder = bgfx::begin();
 
-	encoder->setVertexBuffer(0, g_zoneRenderManager->GetShared()->m_quad2VB);
-	encoder->setIndexBuffer(g_zoneRenderManager->GetShared()->m_quadIB);
+	encoder->setVertexBuffer(0, UnitQuad::VB);
+	encoder->setIndexBuffer(UnitQuad::IB);
 	encoder->setInstanceDataBuffer(m_instanceVB, 0, m_lightCount);
 	encoder->setTexture(0, m_texColorUniform, atlasHandle);
 	encoder->setState(BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
 		BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
 
 	encoder->submit(0, m_billboardProgram);
+
+	bgfx::end(encoder);
 }

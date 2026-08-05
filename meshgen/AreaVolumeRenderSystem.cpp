@@ -5,6 +5,7 @@
 #include "pch.h"
 #include "AreaVolumeRenderSystem.h"
 
+#include "meshgen/CommonShaders.h"
 #include "meshgen/Components.h"
 #include "meshgen/EQComponents.h"
 #include "meshgen/GeometryUtils.h"
@@ -24,8 +25,8 @@ AreaVolumeRenderSystem::AreaVolumeRenderSystem(ZoneRenderManager* renderManager)
 	m_renderManager = renderManager;
 
 	// Load shader programs
-	m_volumeProgram = g_resourceMgr->GetProgramHandle("areavolume");
-	m_linesProgram = g_resourceMgr->GetProgramHandle("lines");
+	m_simpleColorProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Simple_Color);
+	m_linesProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Primitives_Lines);
 }
 
 AreaVolumeRenderSystem::~AreaVolumeRenderSystem()
@@ -162,7 +163,7 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 	// Build unified vertex and index arrays, recording batch ranges
 	std::vector<SimpleColoredVertex> allVertices;
 	std::vector<uint16_t> allIndices;
-	std::vector<LineInstanceVertex> allLineInstances;
+	std::vector<ThickLineVertex> allLineInstances;
 
 	for (auto& [color, group] : colorGroups)
 	{
@@ -236,10 +237,7 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 				uint16_t faceBaseVertex = static_cast<uint16_t>(allVertices.size());
 				for (uint16_t idx : face)
 				{
-					SimpleColoredVertex v;
-					v.pos = vertices[idx];
-					v.color = faceColor;
-					allVertices.push_back(v);
+					allVertices.emplace_back(vertices[idx], faceColor);
 				}
 
 				// Fan triangulate this face
@@ -262,10 +260,7 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 
 			for (const auto& vert : vertices)
 			{
-				SimpleColoredVertex v;
-				v.pos = vert;
-				v.color = color;
-				allVertices.push_back(v);
+				allVertices.emplace_back(vert, color);
 			}
 
 			for (const auto& face : faces)
@@ -308,7 +303,7 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 	{
 		m_volumeVB = bgfx::createVertexBuffer(
 			bgfx::copy(allVertices.data(), static_cast<uint32_t>(allVertices.size() * sizeof(SimpleColoredVertex))),
-			SimpleColoredVertex::ms_layout);
+			SimpleColoredVertex::layout);
 
 		m_volumeIB = bgfx::createIndexBuffer(
 			bgfx::copy(allIndices.data(), static_cast<uint32_t>(allIndices.size() * sizeof(uint16_t))));
@@ -317,8 +312,8 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 	if (!allLineInstances.empty())
 	{
 		m_outlineVB = bgfx::createVertexBuffer(
-			bgfx::copy(allLineInstances.data(), static_cast<uint32_t>(allLineInstances.size() * sizeof(LineInstanceVertex))),
-			LineInstanceVertex::ms_layout);
+			bgfx::copy(allLineInstances.data(), static_cast<uint32_t>(allLineInstances.size() * sizeof(ThickLineVertex))),
+			ThickLineVertex::layout);
 	}
 
 	m_dirty = false;
@@ -363,13 +358,13 @@ void AreaVolumeRenderSystem::Render()
 	if (!bgfx::isValid(m_volumeVB) || !bgfx::isValid(m_volumeIB))
 		return;
 
+	bgfx::Encoder* encoder = bgfx::begin();
+
 	// Render filled volumes - one draw call per color batch
 	for (const auto& batch : m_batches)
 	{
 		if (batch.indexCount == 0)
 			continue;
-
-		bgfx::Encoder* encoder = bgfx::begin();
 
 		encoder->setVertexBuffer(0, m_volumeVB);
 		encoder->setIndexBuffer(m_volumeIB, batch.indexStart, batch.indexCount);
@@ -378,7 +373,7 @@ void AreaVolumeRenderSystem::Render()
 			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z |
 			BGFX_STATE_CULL_CW);
 
-		encoder->submit(0, m_volumeProgram);
+		encoder->submit(0, m_simpleColorProgram);
 	}
 
 	// Render outlines - one draw call per color batch
@@ -390,15 +385,10 @@ void AreaVolumeRenderSystem::Render()
 		if (batch.edgeCount == 0)
 			continue;
 
-		bgfx::Encoder* encoder = bgfx::begin();
-
-		encoder->setVertexBuffer(0, g_zoneRenderManager->GetShared()->m_quad1VB);
-		encoder->setIndexBuffer(g_zoneRenderManager->GetShared()->m_quadIB);
-		encoder->setInstanceDataBuffer(m_outlineVB, batch.edgeStart, batch.edgeCount);
-		encoder->setState(BGFX_STATE_MSAA |
-			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
+		ThickLineVertex::Encode(encoder, m_outlineVB, batch.edgeStart, batch.edgeCount,
+			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
 			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
-
-		encoder->submit(0, m_linesProgram);
 	}
+
+	bgfx::end(encoder);
 }

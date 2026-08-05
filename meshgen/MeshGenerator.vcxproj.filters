@@ -24,15 +24,6 @@
     <Filter Include="Header Files\engine">
       <UniqueIdentifier>{6ab7d524-d9d6-4638-b9b4-a2006f19b9eb}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Resource Files\engine">
-      <UniqueIdentifier>{66217644-198f-4383-988e-cd4d4c4ff525}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Resource Files\engine\debugdraw">
-      <UniqueIdentifier>{0ba75b6f-dcc0-4e8a-bd68-1eb04fc90fce}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Resource Files\engine\imgui">
-      <UniqueIdentifier>{3aa5e8f3-e718-4a39-ad21-33387e1d68a0}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Header Files\imgui">
       <UniqueIdentifier>{d9404a80-c59f-4597-9ae1-7b5536629b16}</UniqueIdentifier>
     </Filter>
@@ -60,8 +51,29 @@
     <Filter Include="Resource Files\natvis\entt">
       <UniqueIdentifier>{f6a5ef07-89ce-4dca-90ea-1af93c2d9853}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Resource Files\engine\staticmesh">
+    <Filter Include="Shaders">
+      <UniqueIdentifier>{bb274efe-cc84-4873-9afb-d30a9e6c739b}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shaders\imgui">
+      <UniqueIdentifier>{3aa5e8f3-e718-4a39-ad21-33387e1d68a0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shaders\staticmesh">
       <UniqueIdentifier>{eec19608-5905-4164-8c34-e7480768c571}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shaders\billboard">
+      <UniqueIdentifier>{21d16a07-7c07-453b-bf13-c5b8436c1220}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shaders\points">
+      <UniqueIdentifier>{e1ae9ac4-1580-4e15-96c5-0eaf7db7dbf1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shaders\lines">
+      <UniqueIdentifier>{ac952408-1eb0-44de-8a15-9286a11ae704}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shaders\navmesh">
+      <UniqueIdentifier>{bb4f2d06-bdd4-43f1-af72-ea708e085a29}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Shaders\simple">
+      <UniqueIdentifier>{7239bcae-92a4-4ae1-8337-766fff71ec06}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -230,10 +242,13 @@
     <ClCompile Include="MaterialBrowserPanel.cpp">
       <Filter>Source Files\panels</Filter>
     </ClCompile>
-    <ClCompile Include="RenderBatch.cpp">
+    <ClCompile Include="RenderBatchManager.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="RenderBatchManager.cpp">
+    <ClCompile Include="RenderDebugDraw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="CommonShaders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -442,10 +457,55 @@
     <ClInclude Include="SkeletalMeshRenderSystem.h">
       <Filter>Header Files\engine</Filter>
     </ClInclude>
-    <ClInclude Include="RenderBatch.h">
+    <ClInclude Include="RenderBatchManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="RenderBatchManager.h">
+    <ClInclude Include="RenderDebugDraw.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\billboard\fs_billboard.bin.h">
+      <Filter>Shaders\billboard</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\billboard\vs_billboard.bin.h">
+      <Filter>Shaders\billboard</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\staticmesh\fs_staticmesh.bin.h">
+      <Filter>Shaders\staticmesh</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\staticmesh\vs_staticmesh.bin.h">
+      <Filter>Shaders\staticmesh</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\points\vs_points.bin.h">
+      <Filter>Shaders\points</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\points\fs_points.bin.h">
+      <Filter>Shaders\points</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\vs_barycentric.bin.h">
+      <Filter>Shaders\navmesh</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\vs_inputgeom.bin.h">
+      <Filter>Shaders\navmesh</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\fs_barycentric.bin.h">
+      <Filter>Shaders\navmesh</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\navmesh\fs_inputgeom.bin.h">
+      <Filter>Shaders\navmesh</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\lines\vs_lines.bin.h">
+      <Filter>Shaders\lines</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\lines\fs_lines.bin.h">
+      <Filter>Shaders\lines</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\simple\vs_simple_color.bin.h">
+      <Filter>Shaders\simple</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\simple\fs_simple_color.bin.h">
+      <Filter>Shaders\simple</Filter>
+    </ClInclude>
+    <ClInclude Include="CommonShaders.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
@@ -504,71 +564,86 @@
     </Text>
   </ItemGroup>
   <ItemGroup>
-    <None Include="engine\common.sh">
-      <Filter>Resource Files\engine</Filter>
-    </None>
-    <None Include="engine\shaderlib.sh">
-      <Filter>Resource Files\engine</Filter>
-    </None>
-    <None Include="engine\debugdraw\vs_debugdraw_lines.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\vs_debugdraw_lines_stipple.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\fs_debugdraw_fill.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\fs_debugdraw_fill_lit.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\fs_debugdraw_fill_texture.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\fs_debugdraw_lines.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\fs_debugdraw_lines_stipple.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\varying.def.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\vs_debugdraw_fill.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\vs_debugdraw_fill_lit.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\vs_debugdraw_fill_lit_mesh.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\vs_debugdraw_fill_mesh.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
-    <None Include="engine\debugdraw\vs_debugdraw_fill_texture.sc">
-      <Filter>Resource Files\engine\debugdraw</Filter>
-    </None>
     <None Include="imgui\vs_imgui_image.sc">
-      <Filter>Resource Files\engine\imgui</Filter>
+      <Filter>Shaders\imgui</Filter>
     </None>
     <None Include="imgui\fs_imgui.sc">
-      <Filter>Resource Files\engine\imgui</Filter>
+      <Filter>Shaders\imgui</Filter>
     </None>
     <None Include="imgui\fs_imgui_image.sc">
-      <Filter>Resource Files\engine\imgui</Filter>
+      <Filter>Shaders\imgui</Filter>
     </None>
     <None Include="imgui\vs_imgui.sc">
-      <Filter>Resource Files\engine\imgui</Filter>
+      <Filter>Shaders\imgui</Filter>
     </None>
     <None Include="shaders\staticmesh\fs_staticmesh.sc">
-      <Filter>Resource Files\engine\staticmesh</Filter>
+      <Filter>Shaders\staticmesh</Filter>
     </None>
     <None Include="shaders\staticmesh\varying.def.sc">
-      <Filter>Resource Files\engine\staticmesh</Filter>
+      <Filter>Shaders\staticmesh</Filter>
     </None>
     <None Include="shaders\staticmesh\vs_staticmesh.sc">
-      <Filter>Resource Files\engine\staticmesh</Filter>
+      <Filter>Shaders\staticmesh</Filter>
+    </None>
+    <None Include="engine\common.sh">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="engine\shaderlib.sh">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\billboard\vs_billboard.sc">
+      <Filter>Shaders\billboard</Filter>
+    </None>
+    <None Include="shaders\billboard\fs_billboard.sc">
+      <Filter>Shaders\billboard</Filter>
+    </None>
+    <None Include="shaders\billboard\varying.def.sc">
+      <Filter>Shaders\billboard</Filter>
+    </None>
+    <None Include="shaders\imgui\varying.def.sc">
+      <Filter>Shaders\imgui</Filter>
+    </None>
+    <None Include="shaders\points\varying.def.sc">
+      <Filter>Shaders\points</Filter>
+    </None>
+    <None Include="shaders\points\vs_points.sc">
+      <Filter>Shaders\points</Filter>
+    </None>
+    <None Include="shaders\points\fs_points.sc">
+      <Filter>Shaders\points</Filter>
+    </None>
+    <None Include="shaders\navmesh\fs_inputgeom.sc">
+      <Filter>Shaders\navmesh</Filter>
+    </None>
+    <None Include="shaders\navmesh\varying.def.sc">
+      <Filter>Shaders\navmesh</Filter>
+    </None>
+    <None Include="shaders\navmesh\vs_barycentric.sc">
+      <Filter>Shaders\navmesh</Filter>
+    </None>
+    <None Include="shaders\navmesh\vs_inputgeom.sc">
+      <Filter>Shaders\navmesh</Filter>
+    </None>
+    <None Include="shaders\navmesh\fs_barycentric.sc">
+      <Filter>Shaders\navmesh</Filter>
+    </None>
+    <None Include="shaders\lines\varying.def.sc">
+      <Filter>Shaders\lines</Filter>
+    </None>
+    <None Include="shaders\lines\vs_lines.sc">
+      <Filter>Shaders\lines</Filter>
+    </None>
+    <None Include="shaders\lines\fs_lines.sc">
+      <Filter>Shaders\lines</Filter>
+    </None>
+    <None Include="shaders\simple\vs_simple_color.sc">
+      <Filter>Shaders\simple</Filter>
+    </None>
+    <None Include="shaders\simple\fs_simple_color.sc">
+      <Filter>Shaders\simple</Filter>
+    </None>
+    <None Include="shaders\simple\varying.def.sc">
+      <Filter>Shaders\simple</Filter>
     </None>
   </ItemGroup>
 </Project>
