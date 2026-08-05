@@ -5,6 +5,7 @@
 #include "pch.h"
 #include "RenderBatchManager.h"
 
+#include "meshgen/CommonShaders.h"
 #include "meshgen/ResourceManager.h"
 #include "meshgen/MGBitmap.h"
 #include "meshgen/ZoneRenderManager.h"
@@ -24,11 +25,11 @@ void StaticMeshVertex::Init()
 {
 	s_staticMeshVertexLayout
 		.begin()
-		.add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
-		.add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
-		.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
-		.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
-		.add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true)
+			.add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+			.add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
+			.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
+			.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+			.add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true)
 		.end();
 }
 
@@ -282,6 +283,12 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		state |= BGFX_STATE_WRITE_Z;
 	}
 
+	bool useTransparentView = isTransparent || isAlpha || isAlphaAdditive;
+	if (useTransparentView)
+	{
+		state &= ~BGFX_STATE_WRITE_Z;
+	}
+
 	if (isChroma)
 	{
 		if (isChromaHigh)
@@ -291,5 +298,5 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	}
 
 	encoder->setState(state);
-	encoder->submit(0, m_program);
+	encoder->submit(useTransparentView ? View_Transparent : View_Default, m_program);
 }

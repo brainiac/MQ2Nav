@@ -41,9 +41,6 @@ AreaVolumeRenderSystem::~AreaVolumeRenderSystem()
 
 	DestroyBuffers();
 
-	m_batches.clear();
-	m_entityToBatch.clear();
-	m_entityColorCache.clear();
 	m_registry = nullptr;
 	m_renderManager = nullptr;
 }
@@ -57,9 +54,6 @@ void AreaVolumeRenderSystem::SetRegistry(entt::registry* registry)
 		m_areaVolumeDestroyConnection.release();
 		m_hiddenConstructConnection.release();
 		m_hiddenDestroyConnection.release();
-
-		m_entityToBatch.clear();
-		m_entityColorCache.clear();
 	}
 
 	m_registry = registry;
@@ -87,8 +81,6 @@ void AreaVolumeRenderSystem::OnAreaVolumeConstruct(entt::registry& registry, ent
 
 void AreaVolumeRenderSystem::OnAreaVolumeDestroy(entt::registry& registry, entt::entity entity)
 {
-	m_entityToBatch.erase(entity);
-	m_entityColorCache.erase(entity);
 	m_dirty = true;
 }
 
@@ -133,73 +125,54 @@ void AreaVolumeRenderSystem::DestroyBuffers()
 
 void AreaVolumeRenderSystem::RebuildBuffers()
 {
+	m_numIndices = 0;
+	m_numEdges = 0;
 	DestroyBuffers();
-
-	m_batches.clear();
-	m_entityToBatch.clear();
 
 	if (!m_registry)
 		return;
 
-	// Collect visible entities grouped by fill color.
-	std::map<uint32_t, std::vector<entt::entity>> colorGroups;
-
 	auto view = m_registry->view<AreaVolumeComponent, AreaVolumeRenderComponent, TransformComponent>();
-	for (auto entity : view)
-	{
-		// Skip hidden entities
-		if (m_registry->any_of<HiddenComponent>(entity))
-			continue;
-
-		const auto& renderComp = view.get<AreaVolumeRenderComponent>(entity);
-		uint32_t color = renderComp.color;
-
-		m_entityToBatch[entity] = color;
-		m_entityColorCache[entity] = color;
-
-		colorGroups[color].push_back(entity);
-	}
 
 	// Build unified vertex and index arrays, recording batch ranges
 	std::vector<SimpleColoredVertex> allVertices;
 	std::vector<uint16_t> allIndices;
 	std::vector<ThickLineVertex> allLineInstances;
 
-	for (auto& [color, group] : colorGroups)
+	for (auto entity : view)
 	{
 		// Combine volumes in this color group
 		std::vector<glm::vec3> vertices;
 		std::vector<std::vector<uint16_t>> faces;
 		std::vector<uint32_t> debugFaceColors;  // Per-face colors for debug mode
 
-		for (entt::entity entity : group)
+		const auto& volumeComp = view.get<AreaVolumeComponent>(entity);
+		const auto& transformComp = view.get<TransformComponent>(entity);
+		const auto& renderComp = view.get<AreaVolumeRenderComponent>(entity);
+		uint32_t color = renderComp.color;
+
+		if (volumeComp.vertices.empty() || volumeComp.faces.empty())
+			continue;
+
+		glm::mat4 worldMat = transformComp.GetMatrix();
+		uint16_t baseIndex = static_cast<uint16_t>(vertices.size());
+
+		// Transform vertices to world space and append
+		vertices.reserve(vertices.size() + volumeComp.vertices.size());
+		for (const auto& vert : volumeComp.vertices)
 		{
-			const auto& volumeComp = view.get<AreaVolumeComponent>(entity);
-			const auto& transformComp = view.get<TransformComponent>(entity);
+			vertices.emplace_back(worldMat * glm::vec4(vert, 1.0f));
+		}
 
-			if (volumeComp.vertices.empty() || volumeComp.faces.empty())
-				continue;
-
-			glm::mat4 worldMat = transformComp.GetMatrix();
-			uint16_t baseIndex = static_cast<uint16_t>(vertices.size());
-
-			// Transform vertices to world space and append
-			vertices.reserve(vertices.size() + volumeComp.vertices.size());
-			for (const auto& vert : volumeComp.vertices)
+		for (const auto& face : volumeComp.faces)
+		{
+			std::vector<uint16_t> adjustedFace;
+			adjustedFace.reserve(face.size());
+			for (uint16_t idx : face)
 			{
-				vertices.push_back(glm::vec3(worldMat * glm::vec4(vert, 1.0f)));
+				adjustedFace.push_back(baseIndex + idx);
 			}
-
-			for (const auto& face : volumeComp.faces)
-			{
-				std::vector<uint16_t> adjustedFace;
-				adjustedFace.reserve(face.size());
-				for (uint16_t idx : face)
-				{
-					adjustedFace.push_back(baseIndex + idx);
-				}
-				faces.push_back(std::move(adjustedFace));
-			}
+			faces.emplace_back(std::move(adjustedFace));
 		}
 
 		if (faces.empty())
@@ -212,12 +185,6 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 		{
 			debugFaceColors = DebugColorFacesByPlane(vertices, faces);
 		}
-
-		// Build buffers/batch for this color group
-		AreaVolumeDrawBatch batch;
-		batch.color = color;
-		batch.indexStart = static_cast<uint32_t>(allIndices.size());
-		batch.edgeStart = static_cast<uint32_t>(allLineInstances.size());
 	
 		// outline color - same RGB as fill, but full alpha
 		uint32_t outlineColor = color | 0xFF000000;
@@ -291,12 +258,10 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 				}
 			}
 		}
-
-		batch.indexCount = static_cast<uint32_t>(allIndices.size()) - batch.indexStart;
-		batch.edgeCount = static_cast<uint32_t>(allLineInstances.size()) - batch.edgeStart;
-
-		m_batches.push_back(batch);
 	}
+
+	m_numIndices = static_cast<uint32_t>(allIndices.size());
+	m_numEdges = static_cast<uint32_t>(allLineInstances.size());
 
 	// Create unified GPU buffers
 	if (!allVertices.empty() && !allIndices.empty())
@@ -321,29 +286,6 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 
 void AreaVolumeRenderSystem::Update()
 {
-	if (!m_registry)
-		return;
-
-	// Check for color changes on existing entities
-	if (!m_dirty)
-	{
-		auto view = m_registry->view<AreaVolumeComponent, AreaVolumeRenderComponent>();
-		for (auto entity : view)
-		{
-			const auto& renderComp = view.get<AreaVolumeRenderComponent>(entity);
-
-			auto it = m_entityColorCache.find(entity);
-			if (it != m_entityColorCache.end())
-			{
-				if (it->second != renderComp.color)
-				{
-					m_dirty = true;
-					break;
-				}
-			}
-		}
-	}
-
 	if (m_dirty)
 	{
 		RebuildBuffers();
@@ -358,34 +300,29 @@ void AreaVolumeRenderSystem::Render()
 	if (!bgfx::isValid(m_volumeVB) || !bgfx::isValid(m_volumeIB))
 		return;
 
+	// Render filled volumes 
+
+	if (m_numIndices == 0 && m_numEdges == 0)
+		return;
+
 	bgfx::Encoder* encoder = bgfx::begin();
 
-	// Render filled volumes - one draw call per color batch
-	for (const auto& batch : m_batches)
+	if (m_numIndices != 0)
 	{
-		if (batch.indexCount == 0)
-			continue;
-
 		encoder->setVertexBuffer(0, m_volumeVB);
-		encoder->setIndexBuffer(m_volumeIB, batch.indexStart, batch.indexCount);
+		encoder->setIndexBuffer(m_volumeIB, 0, m_numIndices);
 		encoder->setState(
 			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
 			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z |
 			BGFX_STATE_CULL_CW);
 
-		encoder->submit(0, m_simpleColorProgram);
+		encoder->submit(View_Transparent, m_simpleColorProgram);
 	}
 
-	// Render outlines - one draw call per color batch
-	if (!bgfx::isValid(m_outlineVB))
-		return;
-
-	for (const auto& batch : m_batches)
+	// Render outlines
+	if (bgfx::isValid(m_outlineVB) && m_numEdges != 0)
 	{
-		if (batch.edgeCount == 0)
-			continue;
-
-		ThickLineVertex::Encode(encoder, m_outlineVB, batch.edgeStart, batch.edgeCount,
+		ThickLineVertex::Encode(encoder, m_outlineVB, 0, m_numEdges,
 			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
 			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
 	}

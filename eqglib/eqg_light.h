@@ -18,7 +18,7 @@ public:
 
 	float GetIntensity(uint32_t frame) const
 	{
-		if (frame <m_framesIntensity.size())
+		if (frame < m_framesIntensity.size())
 			return m_framesIntensity[frame];
 		return 1.0f;
 	}

@@ -37,7 +37,6 @@ private:
 	uint32_t                m_bgfxDebug;
 	uint32_t                m_bgfxResetFlags;
 	const bgfx::Caps*       m_bgfxCaps = nullptr;
-	bgfx::ViewId            m_viewId = 0;
 	glm::mat4               m_projMtx;
 	glm::mat4               m_viewModelProjMtx;
 	glm::ivec4              m_viewport;

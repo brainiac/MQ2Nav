@@ -38,7 +38,8 @@ void ThickLineVertex::Encode(bgfx::Encoder* encoder, bgfx::VertexBufferHandle ve
 	encoder->setIndexBuffer(quadIB);
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
-	encoder->submit(0, program);
+
+	encoder->submit(View_Transparent, program);
 }
 
 void ThickLineVertex::Encode(bgfx::Encoder* encoder, bgfx::DynamicVertexBufferHandle vertexBuffer,
@@ -48,7 +49,7 @@ void ThickLineVertex::Encode(bgfx::Encoder* encoder, bgfx::DynamicVertexBufferHa
 	encoder->setIndexBuffer(quadIB);
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
-	encoder->submit(0, program);
+	encoder->submit(View_Transparent, program);
 }
 
 void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::VertexBufferHandle vertexBuffer, uint32_t start, uint32_t num, uint64_t state, uint32_t rgba)
@@ -58,7 +59,7 @@ void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::VertexBufferHandle v
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
 
-	encoder->submit(0, program);
+	encoder->submit(View_Transparent, program);
 }
 
 void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::DynamicVertexBufferHandle vertexBuffer, uint32_t start, uint32_t num, uint64_t state, uint32_t rgba)
@@ -68,7 +69,7 @@ void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::DynamicVertexBufferH
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
 
-	encoder->submit(0, program);
+	encoder->submit(View_Transparent, program);
 }
 
 void CommonShadersInit()

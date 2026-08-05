@@ -238,7 +238,7 @@ void PointLightRenderSystem::Render()
 	encoder->setState(BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
 		BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
 
-	encoder->submit(0, m_billboardProgram);
+	encoder->submit(View_Transparent, m_billboardProgram);
 
 	bgfx::end(encoder);
 }

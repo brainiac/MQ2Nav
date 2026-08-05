@@ -3,6 +3,7 @@
 #include "RenderManager.h"
 
 #include "meshgen/Camera.h"
+#include "meshgen/CommonShaders.h"
 #include "meshgen/Logging.h"
 #include "meshgen/ZoneRenderManager.h"
 
@@ -177,13 +178,18 @@ bool RenderManager::Initialize(int width, int height, SDL_Window* window)
 
 	m_bgfxCaps = bgfx::getCaps();
 
-	bgfx::setViewMode(0, bgfx::ViewMode::Sequential);
-	bgfx::setDebug(m_bgfxDebug);
+	bgfx::setViewMode(View_Default, bgfx::ViewMode::DepthAscending);
+	bgfx::setViewName(View_Default, "Opaque");
 
 	ImVec4 clear_color = ImVec4(0.3f, 0.3f, 0.32f, 1.00f);
-	bgfx::setViewClear(m_viewId, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, mq::MQColor(clear_color).ToRGBA(), 1.0f, 0);
+	bgfx::setViewClear(View_Default, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, mq::MQColor(clear_color).ToRGBA(), 1.0f, 0);
+
+	bgfx::setViewName(View_Transparent, "Transparent");
+	bgfx::setViewMode(View_Transparent, bgfx::ViewMode::DepthDescending);
 
 	SetViewport({ 0, 0 }, { m_windowWidth, m_windowHeight });
+
+	bgfx::setDebug(m_bgfxDebug);
 
 	bgfx::frame();
 
@@ -214,8 +220,11 @@ void RenderManager::BeginFrame(float timeDelta, const Camera& camera)
 	auto& viewMtx = camera.GetViewMtx();
 	auto& projMtx = camera.GetProjMtx();
 
-	bgfx::setViewTransform(0, glm::value_ptr(viewMtx), glm::value_ptr(projMtx));
-	bgfx::touch(m_viewId);
+	bgfx::setViewTransform(View_Default, glm::value_ptr(viewMtx), glm::value_ptr(projMtx));
+	bgfx::touch(View_Default);
+
+	bgfx::setViewTransform(View_Transparent, glm::value_ptr(viewMtx), glm::value_ptr(projMtx));
+	bgfx::touch(View_Transparent);
 }
 
 void RenderManager::EndFrame()
@@ -345,7 +354,9 @@ void RenderManager::SetViewport(const glm::ivec2& origin, const glm::ivec2& size
 {
 	m_viewport = { origin.x, origin.y, size.x, size.y };
 
-	bgfx::setViewRect(m_viewId, static_cast<uint16_t>(m_viewport.x), static_cast<uint16_t>(m_viewport.y),
+	bgfx::setViewRect(View_Default, static_cast<uint16_t>(m_viewport.x), static_cast<uint16_t>(m_viewport.y),
+		static_cast<uint16_t>(m_viewport.z), static_cast<uint16_t>(m_viewport.w));
+	bgfx::setViewRect(View_Transparent, static_cast<uint16_t>(m_viewport.x), static_cast<uint16_t>(m_viewport.y),
 		static_cast<uint16_t>(m_viewport.z), static_cast<uint16_t>(m_viewport.w));
 }
 

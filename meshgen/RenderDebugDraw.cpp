@@ -63,7 +63,7 @@ void RenderDebugDraw::Render()
 		encoder->setVertexBuffer(0, m_ddTrisVB);
 		encoder->setIndexBuffer(m_ddIndexBuffer, 0, static_cast<uint32_t>(m_triIndices.size()));
 		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
-		encoder->submit(0, m_simpleColorProgram);
+		encoder->submit(View_Transparent, m_simpleColorProgram);
 
 		m_tris.clear();
 		m_triIndices.clear();

@@ -556,7 +556,7 @@ void ZoneInputGeometryRender::Render()
 		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
 		encoder->setTexture(0, s_shared.m_texSampler, s_shared.m_gridTexture);
 
-		encoder->submit(0, s_shared.m_inputGeoProgram);
+		encoder->submit(View_Default, s_shared.m_inputGeoProgram);
 	}
 }
 
@@ -623,7 +623,7 @@ void ZoneNavMeshRender::Render()
 		encoder->setIndexBuffer(m_indexBuffer, m_tileIndices.first, m_tileIndices.second - m_tileIndices.first);
 		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
 
-		encoder->submit(0, s_shared.m_meshTileProgram);
+		encoder->submit(View_Transparent, s_shared.m_meshTileProgram);
 	}
 
 	if ((m_flags & ZoneNavMeshRender::DRAW_BOUNDARIES) && isValid(m_lineInstances))

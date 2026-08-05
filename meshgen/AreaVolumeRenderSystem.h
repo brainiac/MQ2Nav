@@ -12,17 +12,6 @@
 
 class ZoneRenderManager;
 
-// Draw batch for a group of area volumes sharing the same color.
-// References ranges within the unified vertex/index buffers.
-struct AreaVolumeDrawBatch
-{
-	uint32_t color = 0;         // ABGR color
-	uint32_t indexStart = 0;    // Start index in unified index buffer
-	uint32_t indexCount = 0;    // Number of indices (triangles * 3)
-	uint32_t edgeStart = 0;     // Start index in outline instance buffer
-	uint32_t edgeCount = 0;     // Number of edge instances
-};
-
 class AreaVolumeRenderSystem
 {
 public:
@@ -65,14 +54,11 @@ private:
 	bgfx::ProgramHandle m_simpleColorProgram = BGFX_INVALID_HANDLE;
 	bgfx::ProgramHandle m_linesProgram = BGFX_INVALID_HANDLE;
 
-	std::vector<AreaVolumeDrawBatch> m_batches;
-
-	std::unordered_map<entt::entity, uint32_t> m_entityToBatch;    // entity -> batch color
-	std::unordered_map<entt::entity, uint32_t> m_entityColorCache; // entity -> last known fillColor
-
-	bool m_dirty = true;
 	float m_lineWidth = 2.0f;
 	bool m_debugColorByPlane = false;
+	bool m_dirty = true;
+	uint32_t m_numIndices = 0;
+	uint32_t m_numEdges = 0;
 
 	entt::connection m_areaVolumeConstructConnection;
 	entt::connection m_areaVolumeDestroyConnection;

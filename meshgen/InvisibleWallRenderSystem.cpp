@@ -294,7 +294,7 @@ void InvisibleWallRenderSystem::Render()
 			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
 			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
 
-		encoder->submit(0, m_volumeProgram);
+		encoder->submit(View_Transparent, m_volumeProgram);
 	}
 
 	// Render outlines

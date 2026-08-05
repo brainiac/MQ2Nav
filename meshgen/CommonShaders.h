@@ -4,6 +4,9 @@
 #include "glm/vec3.hpp"
 #include "glm/vec4.hpp"
 
+inline constexpr int View_Default = 0;
+inline constexpr int View_Transparent = 1;
+
 struct SimpleColoredVertex
 {
 	glm::vec3 pos;
