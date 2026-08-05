@@ -18,6 +18,7 @@ public:
 
 private:
 	void DrawEntityRow(const entt::handle& handle);
+	void DrawSelectedProperties();
 
 private:
 	Editor* m_editor;
@@ -26,4 +27,5 @@ private:
 
 	float m_distanceFilter = 100.0f;
 	bool m_filterByDistance = false;
+	float m_propertiesHeight = 150.0f;
 };

@@ -261,8 +261,7 @@ void StaticMeshRenderSystem::RebuildRenderData()
 			const auto& lightComp = lightView.get<PointLightComponent>(entity);
 			const auto& transformComp = lightView.get<TransformComponent>(entity);
 
-			glm::vec3 lightColor = lightComp.definition->GetColor(0);
-			cachedLights.emplace_back(transformComp.position, lightComp.radius, lightColor);
+			cachedLights.emplace_back(transformComp.position, lightComp.radius, lightComp.color);
 		}
 	}
 

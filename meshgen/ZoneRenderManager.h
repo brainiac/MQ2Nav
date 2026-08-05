@@ -20,6 +20,7 @@ class NavMesh;
 class NavMeshProject;
 
 class RenderDebugDraw;
+class SelectionManager;
 class ZoneInputGeometryRender;
 class ZoneNavMeshRender;
 class ZoneProject;
@@ -126,6 +127,9 @@ public:
 	bool GetDrawPointLights() const;
 	void SetDrawPointLights(bool draw);
 
+	void InvalidatePointLights();
+	void SetSelectionManager(SelectionManager* selMgr) { m_selectionMgr = selMgr; }
+
 	bool GetUseVertexColors() const;
 	void SetUseVertexColors(bool use);
 
@@ -165,6 +169,8 @@ private:
 	GeometryRenderMode m_geometryRenderMode = GeometryRenderMode::Models;
 
 	glm::vec4 m_constantAmbientColor;
+
+	SelectionManager* m_selectionMgr = nullptr;
 };
 
 extern ZoneRenderManager* g_zoneRenderManager;

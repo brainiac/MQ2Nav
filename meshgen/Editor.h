@@ -52,6 +52,7 @@ public:
 	PanelManager* GetPanelManager() const { return m_panelManager.get(); }
 	NavMeshTool& GetMeshTool() const { return *m_meshTool; }
 	Camera& GetCamera() { return m_camera; }
+	SelectionManager* GetSelectionManager() const { return m_selectionMgr.get(); }
 
 	std::shared_ptr<ZoneProject> GetProject() const { return m_project; }
 

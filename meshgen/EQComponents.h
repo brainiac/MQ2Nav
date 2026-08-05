@@ -37,9 +37,10 @@ struct CollisionComponent
 
 struct PointLightComponent
 {
-	float radius;
-	bool dynamic;
-	eqg::LightDefinitionPtr definition;
+	glm::vec3 color{ 1.0f };
+	float radius = 0.0f;
+
+	eqg::PointLightPtr light;
 };
 
 struct AreaComponent

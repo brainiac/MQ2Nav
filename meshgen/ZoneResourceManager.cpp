@@ -1126,9 +1126,9 @@ void ZoneResourceManager::AddPointLight(const eqg::PointLightPtr& light)
 	transform.position = light->GetPosition();
 
 	PointLightComponent& lightComponent = entity.emplace<PointLightComponent>();
-	lightComponent.definition = light->GetDefinition();
-	lightComponent.dynamic = light->IsDynamic();
 	lightComponent.radius = light->GetRadius();
+	lightComponent.color = light->GetDefinition()->GetColor(0);
+	lightComponent.light = light;
 
 	m_lights.emplace(light.get(), entity);
 }

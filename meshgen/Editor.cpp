@@ -1102,6 +1102,12 @@ void Editor::SetProject(const std::shared_ptr<ZoneProject>& zoneProject)
 	Application::Get().SetWindowTitle(windowTitle);
 	m_selectionMgr->Clear();
 
+	if (m_scene)
+		m_selectionMgr->SetRegistry(&m_scene->GetRegistry());
+
+	if (auto renderMgr = m_project->GetRenderManager())
+		renderMgr->SetSelectionManager(m_selectionMgr.get());
+
 	m_panelManager->OnProjectChanged(m_project);
 	m_meshTool->OnProjectChanged(m_project);
 

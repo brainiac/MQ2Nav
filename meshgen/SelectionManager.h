@@ -1,7 +1,10 @@
 #pragma once
 
-#include <entt/entity/entity.hpp>
+#include "entt/entity/registry.hpp"
+
 #include <vector>
+
+class ZoneRenderManager;
 
 class SelectionManager
 {
@@ -16,6 +19,10 @@ public:
 
 	const std::vector<entt::entity>& GetSelection() const { return m_selection; }
 
+	void SetRegistry(entt::registry* registry) { m_registry = registry; }
+	void RenderSelection(ZoneRenderManager* renderMgr);
+
 private:
 	std::vector<entt::entity> m_selection;
+	entt::registry* m_registry = nullptr;
 };

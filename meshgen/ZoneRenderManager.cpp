@@ -9,6 +9,7 @@
 #include "meshgen/RenderBatchManager.h"
 #include "meshgen/RenderDebugDraw.h"
 #include "meshgen/Scene.h"
+#include "meshgen/SelectionManager.h"
 #include "meshgen/SkeletalMeshRenderSystem.h"
 #include "meshgen/StaticMeshRenderSystem.h"
 #include "meshgen/ZoneCollisionMesh.h"
@@ -381,7 +382,10 @@ void ZoneRenderManager::Render()
 		m_areaVolumeSystem->Render();
 	}
 
-	RenderDebugDraw();
+	if (m_selectionMgr)
+		m_selectionMgr->RenderSelection(this);
+
+	m_debugDraw->Render();
 }
 
 bool ZoneRenderManager::GetDrawAreaVolumes() const
@@ -410,6 +414,12 @@ bool ZoneRenderManager::GetDrawPointLights() const
 void ZoneRenderManager::SetDrawPointLights(bool draw)
 {
 	m_pointLightSystem->SetVisible(draw);
+}
+
+void ZoneRenderManager::InvalidatePointLights()
+{
+	m_pointLightSystem->SetDirty();
+	m_staticMeshSystem->SetDirty();
 }
 
 bool ZoneRenderManager::GetUseVertexColors() const

@@ -160,10 +160,8 @@ void PointLightRenderSystem::RebuildBuffers()
 		const auto& lightComp = view.get<PointLightComponent>(entity);
 		const auto& transformComp = view.get<TransformComponent>(entity);
 
-		// Get light color from definition (frame 0)
-		glm::vec3 lightColor = lightComp.definition->GetColor(0);
-		float intensity = lightComp.definition->GetIntensity(0);
-		glm::vec4 color = glm::vec4(lightColor.xyz * intensity, 1.0f);
+		// Get light color from component
+		glm::vec4 color = glm::vec4(lightComp.color, 1.0f);
 
 		instances.emplace_back(transformComp.position, color, m_iconSize, lightComp.radius, m_cachedGlyphUV);
 	}

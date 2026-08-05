@@ -350,24 +350,30 @@ void RenderDebugDraw::DrawLineBox(const glm::mat4x4& transform, const ImColor& f
 		verts[i] = glm::vec3(v);
 	}
 
-	uint16_t baseIndex = static_cast<uint16_t>(m_tris.size());
-	for (int i = 0; i < 8; ++i)
+	if (fillColor.Value.w > 0)
 	{
-		m_tris.emplace_back(verts[i], fillColor);
-	}
-
-	for (int face = 0; face < 6; ++face)
-	{
-		for (int tri = 0; tri < 12; ++tri)
+		uint16_t baseIndex = static_cast<uint16_t>(m_tris.size());
+		for (int i = 0; i < 8; ++i)
 		{
-			m_triIndices.push_back(baseIndex + faceIndices[face][tri]);
+			m_tris.emplace_back(verts[i], fillColor);
+		}
+
+		for (int face = 0; face < 6; ++face)
+		{
+			for (int tri = 0; tri < 12; ++tri)
+			{
+				m_triIndices.push_back(baseIndex + faceIndices[face][tri]);
+			}
 		}
 	}
 
-	for (int edge = 0; edge < 12; ++edge)
+	if (wireframeColor.Value.w > 0)
 	{
-		const glm::vec3& v0 = verts[edgeIndices[edge][0]];
-		const glm::vec3& v1 = verts[edgeIndices[edge][1]];
-		m_lines.emplace_back(v0, 2.0f, wireframeColor, v1, 2.0f, wireframeColor);
+		for (int edge = 0; edge < 12; ++edge)
+		{
+			const glm::vec3& v0 = verts[edgeIndices[edge][0]];
+			const glm::vec3& v1 = verts[edgeIndices[edge][1]];
+			m_lines.emplace_back(v0, 2.0f, wireframeColor, v1, 2.0f, wireframeColor);
+		}
 	}
 }
