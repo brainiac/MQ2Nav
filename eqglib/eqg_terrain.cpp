@@ -265,6 +265,7 @@ bool Terrain::InitFromWLDData(const STerrainWLDData& wldData)
 	m_faces.resize(numFaces);
 
 	m_numWLDRegions = (uint32_t)wldData.regions.size();
+	m_wldRegionFaceStarts.clear();
 
 	//
 	uint32_t numWLDAreas = (uint32_t)wldData.areas.size();
@@ -319,6 +320,7 @@ bool Terrain::InitFromWLDData(const STerrainWLDData& wldData)
 
 		if (SDMSpriteDef2WLDData* pDMSpriteDef2 = wldRegion.regionSprite.get())
 		{
+			m_wldRegionFaceStarts.push_back(faceOffset);
 			if (!m_materialPalette && pDMSpriteDef2->materialPalette)
 			{
 				m_materialPalette = pDMSpriteDef2->materialPalette;

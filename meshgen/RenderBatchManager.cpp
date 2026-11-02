@@ -8,6 +8,7 @@
 #include "meshgen/CommonShaders.h"
 #include "meshgen/ResourceManager.h"
 #include "meshgen/MGBitmap.h"
+#include "meshgen/RenderManager.h"
 #include "meshgen/ZoneRenderManager.h"
 
 #include "eqglib/eqg_material.h"
@@ -173,6 +174,10 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	if (batch.indexCount == 0)
 		return;
 
+	// Invisible surfaces only draw as an overlay when enabled. the shader would discard them anyway.
+	if ((!batch.material || batch.material->IsTransparent()) && !m_renderManager->GetDrawInvisibleWalls())
+		return;
+
 	bgfx::Encoder* encoder = bgfx::begin();
 	encoder->setTransform(glm::value_ptr(worldMtx));
 
@@ -274,7 +279,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
 		BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW;
 
-	if (isAlpha || isTransparent)
+	if (isAlpha)
 	{
 		state |= BGFX_STATE_BLEND_ALPHA;
 	}
@@ -303,6 +308,30 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 			state |= BGFX_STATE_ALPHA_REF(0x10);
 	}
 
+	if (isTransparent)
+	{
+		// Invisible walls: depth-only pre-pass, then color with LEQUAL so only the nearest wall layer
+		// blends over the finished scene, independent of draw order.
+		encoder->setState(BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW);
+		encoder->submit(View_OverlayDepth, m_program, 0, BGFX_DISCARD_NONE);
+
+		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA
+			| BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW);
+		encoder->submit(View_OverlayWalls, m_program);
+		return;
+	}
+
 	encoder->setState(state);
-	encoder->submit(useTransparentView ? View_Transparent : View_Default, m_program);
+
+	if (useTransparentView)
+	{
+		// View_Transparent sorts by descending depth. Sort per batch by camera distance to its center.
+		glm::vec3 center = glm::vec3(worldMtx * glm::vec4(batch.center, 1.0f));
+		float distance = glm::distance(center, g_render->GetCameraPosition());
+		encoder->submit(View_Transparent, m_program, std::bit_cast<uint32_t>(distance)); // positive floats sort as uints
+	}
+	else
+	{
+		encoder->submit(View_Default, m_program);
+	}
 }

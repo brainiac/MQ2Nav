@@ -145,6 +145,7 @@ public:
 
 	// WLD/S3D data
 	uint32_t               m_numWLDRegions = 0;
+	std::vector<uint32_t>  m_wldRegionFaceStarts;   // first face index of each region with geometry, ascending
 	std::vector<SArea>     m_wldAreas;
 	std::vector<uint32_t>  m_wldAreaIndices;
 	std::vector<AreaEnvironment> m_wldAreaEnvironments;

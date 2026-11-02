@@ -274,24 +274,26 @@ void InvisibleWallRenderSystem::Render()
 
 	bgfx::Encoder* encoder = bgfx::begin();
 
-	// Render filled volumes
-	if (m_indexCount > 0)
-	{
-		encoder->setVertexBuffer(0, m_volumeVB);
-		encoder->setIndexBuffer(m_volumeIB, 0, m_indexCount);
-		encoder->setState(
-			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
-			BGFX_STATE_DEPTH_TEST_LESS);
-
-		encoder->submit(View_Transparent, m_volumeProgram);
-	}
-
-	// Render outlines
+	// Outlines - no depth write so that the wall depth pre-pass doesn't z-fight with them.
 	if (bgfx::isValid(m_outlineVB) && m_edgeCount > 0)
 	{
 		ThickLineVertex::Encode(encoder, m_outlineVB, 0, m_edgeCount,
 			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
-			BGFX_STATE_DEPTH_TEST_LESS);
+			BGFX_STATE_DEPTH_TEST_LESS, 0, View_Overlay);
+	}
+
+	// Filled walls - depth pre-pass, then color with LEQUAL so only the nearest layer is blended.
+	if (m_indexCount > 0)
+	{
+		encoder->setVertexBuffer(0, m_volumeVB);
+		encoder->setIndexBuffer(m_volumeIB, 0, m_indexCount);
+		encoder->setState(BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS);
+		encoder->submit(View_OverlayDepth, m_volumeProgram, 0, BGFX_DISCARD_NONE);
+
+		encoder->setState(
+			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
+			BGFX_STATE_DEPTH_TEST_LEQUAL);
+		encoder->submit(View_OverlayWalls, m_volumeProgram);
 	}
 
 	bgfx::end(encoder);

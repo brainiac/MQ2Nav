@@ -32,44 +32,44 @@ struct DebugDrawQuadTemplateVertex
 };
 
 void ThickLineVertex::Encode(bgfx::Encoder* encoder, bgfx::VertexBufferHandle vertexBuffer,
-	uint32_t start, uint32_t num, uint64_t state, uint32_t rgba)
+	uint32_t start, uint32_t num, uint64_t state, uint32_t rgba, bgfx::ViewId view)
 {
 	encoder->setVertexBuffer(0, quadVB);
 	encoder->setIndexBuffer(quadIB);
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
 
-	encoder->submit(View_Transparent, program);
+	encoder->submit(view, program);
 }
 
 void ThickLineVertex::Encode(bgfx::Encoder* encoder, bgfx::DynamicVertexBufferHandle vertexBuffer,
-	uint32_t start, uint32_t num, uint64_t state, uint32_t rgba)
+	uint32_t start, uint32_t num, uint64_t state, uint32_t rgba, bgfx::ViewId view)
 {
 	encoder->setVertexBuffer(0, quadVB);
 	encoder->setIndexBuffer(quadIB);
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
-	encoder->submit(View_Transparent, program);
+	encoder->submit(view, program);
 }
 
-void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::VertexBufferHandle vertexBuffer, uint32_t start, uint32_t num, uint64_t state, uint32_t rgba)
+void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::VertexBufferHandle vertexBuffer, uint32_t start, uint32_t num, uint64_t state, uint32_t rgba, bgfx::ViewId view)
 {
 	encoder->setVertexBuffer(0, quadVB);
 	encoder->setIndexBuffer(quadIB);
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
 
-	encoder->submit(View_Transparent, program);
+	encoder->submit(view, program);
 }
 
-void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::DynamicVertexBufferHandle vertexBuffer, uint32_t start, uint32_t num, uint64_t state, uint32_t rgba)
+void ThickPointVertex::Encode(bgfx::Encoder* encoder, bgfx::DynamicVertexBufferHandle vertexBuffer, uint32_t start, uint32_t num, uint64_t state, uint32_t rgba, bgfx::ViewId view)
 {
 	encoder->setVertexBuffer(0, quadVB);
 	encoder->setIndexBuffer(quadIB);
 	encoder->setInstanceDataBuffer(vertexBuffer, start, num);
 	encoder->setState(state, rgba);
 
-	encoder->submit(View_Transparent, program);
+	encoder->submit(view, program);
 }
 
 void CommonShadersInit()

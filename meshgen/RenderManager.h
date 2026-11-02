@@ -23,6 +23,7 @@ public:
 	void BeginImGui(float timeDelta, const Camera& camera);
 
 	const glm::ivec4& GetViewport() const { return m_viewport; }
+	const glm::vec3& GetCameraPosition() const { return m_cameraPosition; }
 
 	void SetViewport(const glm::ivec2& origin, const glm::ivec2& size);
 	void SetWindowSize(int width, int height);
@@ -39,6 +40,7 @@ private:
 	const bgfx::Caps*       m_bgfxCaps = nullptr;
 	glm::mat4               m_projMtx;
 	glm::mat4               m_viewModelProjMtx;
+	glm::vec3               m_cameraPosition{ 0.0f };
 	glm::ivec4              m_viewport;
 	glm::ivec2              m_windowSize;
 };

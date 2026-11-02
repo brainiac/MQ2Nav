@@ -52,28 +52,46 @@ bool MGTerrain::BuildGPUBuffers()
 
 	struct FacesByMaterial
 	{
-		eqg::Material* material;
+		eqg::Material* material = nullptr;
 		std::vector<uint32_t> faces;
+		glm::vec3 boundsMin{ FLT_MAX };
+		glm::vec3 boundsMax{ -FLT_MAX };
 	};
 
-	// Group faces by material index for batched rendering
-	std::vector<FacesByMaterial> facesByMaterial;
-	facesByMaterial.resize(m_materialPalette->GetNumMaterials() + 1);
+	const uint32_t numMaterials = m_materialPalette->GetNumMaterials();
 
-	for (uint32_t i = 0; i < m_materialPalette->GetNumMaterials(); ++i)
+	// Alpha-blended/additive faces are batched per WLD region so they can be
+	// distance-sorted; everything else is batched per material across the whole zone.
+	auto needsSorting = [](const eqg::Material* material)
 	{
-		facesByMaterial[i].material = m_materialPalette->GetMaterial(i);
-	}
+		return material && !material->IsTransparent() && (material->IsAlphaBlend() || material->IsAdditiveAlpha());
+	};
 
-	for (const auto& face : m_faces)
+	// key: material index, region
+	std::map<std::pair<uint32_t, uint32_t>, FacesByMaterial> facesByMaterial;
+
+	size_t region = 0;
+	for (uint32_t faceIndex = 0; faceIndex < static_cast<uint32_t>(m_faces.size()); ++faceIndex)
 	{
-		uint16_t materialIndex = face.materialIndex;
-		if (materialIndex == 0xffff)
-			materialIndex = static_cast<uint16_t>(m_materialPalette->GetNumMaterials());
+		while (region + 1 < m_wldRegionFaceStarts.size() && faceIndex >= m_wldRegionFaceStarts[region + 1])
+			++region;
 
-		facesByMaterial[materialIndex].faces.push_back(face.indices.x);
-		facesByMaterial[materialIndex].faces.push_back(face.indices.y);
-		facesByMaterial[materialIndex].faces.push_back(face.indices.z);
+		const eqg::SFace& face = m_faces[faceIndex];
+		uint32_t materialIndex = face.materialIndex == 0xffff ? numMaterials : face.materialIndex;
+		eqg::Material* material = materialIndex < numMaterials ? m_materialPalette->GetMaterial(materialIndex) : nullptr;
+
+		FacesByMaterial& group = facesByMaterial[{ materialIndex, needsSorting(material) ? static_cast<uint32_t>(region) : UINT32_MAX }];
+		group.material = material;
+
+		for (int i = 0; i < 3; ++i)
+		{
+			group.faces.push_back(face.indices[i]);
+			if (face.indices[i] < m_vertices.size())
+			{
+				group.boundsMin = glm::min(group.boundsMin, m_vertices[face.indices[i]]);
+				group.boundsMax = glm::max(group.boundsMax, m_vertices[face.indices[i]]);
+			}
+		}
 	}
 
 	// Build index buffer in material order and create batches
@@ -83,11 +101,12 @@ bool MGTerrain::BuildGPUBuffers()
 	std::vector<MaterialBatch> materialBatches;
 	materialBatches.reserve(facesByMaterial.size());
 
-	for (FacesByMaterial& materialFaces : facesByMaterial)
+	for (auto& [key, materialFaces] : facesByMaterial)
 	{
 		MaterialBatch batch;
 		batch.startIndex = static_cast<uint32_t>(indices.size());
 		batch.indexCount = static_cast<uint32_t>(materialFaces.faces.size());
+		batch.center = (materialFaces.boundsMin + materialFaces.boundsMax) * 0.5f;
 		batch.material = materialFaces.material;
 		if (batch.material)
 		{

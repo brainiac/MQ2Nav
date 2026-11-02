@@ -188,6 +188,13 @@ bool RenderManager::Initialize(int width, int height, SDL_Window* window)
 	bgfx::setViewName(View_Transparent, "Transparent");
 	bgfx::setViewMode(View_Transparent, bgfx::ViewMode::DepthDescending);
 
+	bgfx::setViewName(View_Overlay, "Overlay");
+	bgfx::setViewMode(View_Overlay, bgfx::ViewMode::Sequential);
+	bgfx::setViewName(View_OverlayDepth, "Overlay Depth");
+	bgfx::setViewMode(View_OverlayDepth, bgfx::ViewMode::Sequential);
+	bgfx::setViewName(View_OverlayWalls, "Overlay Walls");
+	bgfx::setViewMode(View_OverlayWalls, bgfx::ViewMode::Sequential);
+
 	SetViewport({ 0, 0 }, { m_windowWidth, m_windowHeight });
 
 	bgfx::setDebug(m_bgfxDebug);
@@ -217,15 +224,16 @@ void RenderManager::InitStatic()
 void RenderManager::BeginFrame(float timeDelta, const Camera& camera)
 {
 	m_viewModelProjMtx = camera.GetViewProjMtx();
+	m_cameraPosition = camera.GetPosition();
 
 	auto& viewMtx = camera.GetViewMtx();
 	auto& projMtx = camera.GetProjMtx();
 
-	bgfx::setViewTransform(View_Default, glm::value_ptr(viewMtx), glm::value_ptr(projMtx));
-	bgfx::touch(View_Default);
-
-	bgfx::setViewTransform(View_Transparent, glm::value_ptr(viewMtx), glm::value_ptr(projMtx));
-	bgfx::touch(View_Transparent);
+	for (bgfx::ViewId view : { View_Default, View_Transparent, View_Overlay, View_OverlayDepth, View_OverlayWalls })
+	{
+		bgfx::setViewTransform(view, glm::value_ptr(viewMtx), glm::value_ptr(projMtx));
+		bgfx::touch(view);
+	}
 }
 
 void RenderManager::EndFrame()
@@ -359,10 +367,11 @@ void RenderManager::SetViewport(const glm::ivec2& origin, const glm::ivec2& size
 {
 	m_viewport = { origin.x, origin.y, size.x, size.y };
 
-	bgfx::setViewRect(View_Default, static_cast<uint16_t>(m_viewport.x), static_cast<uint16_t>(m_viewport.y),
-		static_cast<uint16_t>(m_viewport.z), static_cast<uint16_t>(m_viewport.w));
-	bgfx::setViewRect(View_Transparent, static_cast<uint16_t>(m_viewport.x), static_cast<uint16_t>(m_viewport.y),
-		static_cast<uint16_t>(m_viewport.z), static_cast<uint16_t>(m_viewport.w));
+	for (bgfx::ViewId view : { View_Default, View_Transparent, View_Overlay, View_OverlayDepth, View_OverlayWalls })
+	{
+		bgfx::setViewRect(view, static_cast<uint16_t>(m_viewport.x), static_cast<uint16_t>(m_viewport.y),
+			static_cast<uint16_t>(m_viewport.z), static_cast<uint16_t>(m_viewport.w));
+	}
 }
 
 void RenderManager::SetWindowSize(int width, int height)

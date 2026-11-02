@@ -652,19 +652,19 @@ void ZoneNavMeshRender::Render()
 		encoder->setIndexBuffer(m_indexBuffer, m_tileIndices.first, m_tileIndices.second - m_tileIndices.first);
 		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA);
 
-		encoder->submit(View_Transparent, s_shared.m_meshTileProgram);
+		encoder->submit(View_Overlay, s_shared.m_meshTileProgram);
 	}
 
 	if ((m_flags & ZoneNavMeshRender::DRAW_BOUNDARIES) && isValid(m_lineInstances))
 	{
 		ThickLineVertex::Encode(encoder, m_lineInstances, 0, m_lineIndices,
-			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
+			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA, 0, View_Overlay);
 	}
 
 	if ((m_flags & ZoneNavMeshRender::DRAW_POLY_VERTICES) && isValid(m_pointsInstances))
 	{
 		ThickPointVertex::Encode(encoder, m_pointsInstances, 0, m_pointsIndices,
-			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA);
+			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA, 0, View_Overlay);
 	}
 
 	if (m_navMeshProject->IsLoaded())

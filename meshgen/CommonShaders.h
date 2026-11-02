@@ -7,6 +7,11 @@
 inline constexpr int View_Default = 0;
 inline constexpr int View_Transparent = 1;
 
+// Debug overlays render after the scene so they don't mix into its transparency sort.
+inline constexpr int View_Overlay = 2;          // navmesh + wall outlines, no depth writes
+inline constexpr int View_OverlayDepth = 3;     // invisible wall depth pre-pass (no color)
+inline constexpr int View_OverlayWalls = 4;     // invisible wall color, nearest layer only (DEPTH_TEST_LEQUAL)
+
 struct SimpleColoredVertex
 {
 	glm::vec3 pos;
@@ -81,7 +86,8 @@ struct ThickLineVertex
 		uint32_t start,
 		uint32_t num,
 		uint64_t state,
-		uint32_t rgba = 0);
+		uint32_t rgba = 0,
+		bgfx::ViewId view = View_Transparent);
 
 	static void Encode(
 		bgfx::Encoder* encoder,
@@ -89,7 +95,8 @@ struct ThickLineVertex
 		uint32_t start,
 		uint32_t num,
 		uint64_t state,
-		uint32_t rgba = 0);
+		uint32_t rgba = 0,
+		bgfx::ViewId view = View_Transparent);
 
 	static bgfx::VertexLayout layout;
 	static bgfx::ProgramHandle program;
@@ -118,7 +125,8 @@ struct ThickPointVertex
 		uint32_t start,
 		uint32_t num,
 		uint64_t state,
-		uint32_t rgba = 0);
+		uint32_t rgba = 0,
+		bgfx::ViewId view = View_Transparent);
 
 	static void Encode(
 		bgfx::Encoder* encoder,
@@ -126,7 +134,8 @@ struct ThickPointVertex
 		uint32_t start,
 		uint32_t num,
 		uint64_t state,
-		uint32_t rgba = 0);
+		uint32_t rgba = 0,
+		bgfx::ViewId view = View_Transparent);
 
 	static void init()
 	{
