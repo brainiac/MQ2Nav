@@ -222,7 +222,10 @@ bool ZoneResourceManager::BuildScene(Scene& scene)
 			entt::handle wallEntity = m_scene->CreateEntity(wall->GetName());
 
 			auto& wallComp = wallEntity.emplace<InvisibleWallComponent>();
-			wallComp.vertices = wall->GetVertices();
+
+			for (const glm::vec3& vert : wall->GetVertices())
+				wallComp.vertices.push_back(vert.xzy);
+
 			wallComp.wallHeight = wall->GetWallHeight();
 
 			wallEntity.emplace<InvisibleWallRenderComponent>();

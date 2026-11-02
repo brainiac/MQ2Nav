@@ -34,6 +34,7 @@ struct MaterialBatch
 
 	bool isAlphaBlend = false;
 	bool isTint = false;
+	bool isOpaqueUntextured = false;    // no material - draw opaque with a white texture
 };
 
 // Vertex format for static mesh rendering

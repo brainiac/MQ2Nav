@@ -84,17 +84,17 @@ bool MGTerrainTile::BuildGPUBuffers()
 		v0.colorDiffuse = color;
 
 		v1.position = glm::vec3(baseY, z, baseX + dt);
-		v0.normal = glm::vec3(0.0f, 1.0f, 0.0f);
+		v1.normal = glm::vec3(0.0f, 1.0f, 0.0f);
 		v1.uv = glm::vec2(1.0f, 0.0f);
 		v1.colorDiffuse = color;
 
 		v2.position = glm::vec3(baseY + dt, z, baseX + dt);
-		v0.normal = glm::vec3(0.0f, 1.0f, 0.0f);
+		v2.normal = glm::vec3(0.0f, 1.0f, 0.0f);
 		v2.uv = glm::vec2(1.0f, 1.0f);
 		v2.colorDiffuse = color;
 
 		v3.position = glm::vec3(baseY + dt, z, baseX);
-		v0.normal = glm::vec3(0.0f, 1.0f, 0.0f);
+		v3.normal = glm::vec3(0.0f, 1.0f, 0.0f);
 		v3.uv = glm::vec2(0.0f, 1.0f);
 		v3.colorDiffuse = color;
 
@@ -227,9 +227,10 @@ bool MGTerrainTile::BuildGPUBuffers()
 
 	m_indexCount = static_cast<uint32_t>(indices.size());
 
-	// Create a single untextured material batch for the entire tile
+	// Single batch for the entire tile.
 	MaterialBatch batch;
 	batch.material = nullptr;
+	batch.isOpaqueUntextured = true;
 	batch.startIndex = 0;
 	batch.indexCount = m_indexCount;
 	m_materialBatches.push_back(batch);

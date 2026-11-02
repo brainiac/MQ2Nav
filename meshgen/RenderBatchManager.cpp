@@ -175,6 +175,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		return;
 
 	// Invisible surfaces only draw as an overlay when enabled. the shader would discard them anyway.
+	bool isInvisible = batch.material ? batch.material->IsTransparent() : !batch.isOpaqueUntextured;
 	if ((!batch.material || batch.material->IsTransparent()) && !m_renderManager->GetDrawInvisibleWalls())
 		return;
 
@@ -211,6 +212,12 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 			hasTexture = bgfx::isValid(texHandle);
 		}
 	}
+	else if (batch.isOpaqueUntextured)
+	{
+		// Bind white as a blank texture
+		texHandle = m_whiteTexture;
+		hasTexture = true;
+	}
 
 	encoder->setTexture(0, m_texColorSampler, hasTexture ? texHandle : m_whiteTexture);
 
@@ -218,7 +225,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	bool useVertexTints = m_renderManager->GetUseVertexTints();
 
 	bool showInvisible = m_renderManager->GetDrawInvisibleWalls();
-	bool isTransparent = true;
+	bool isTransparent = isInvisible;
 	bool isChroma = false;
 	bool isAlpha = false;
 	bool isAlphaAdditive = false;

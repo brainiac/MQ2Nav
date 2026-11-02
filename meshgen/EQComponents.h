@@ -109,10 +109,10 @@ struct TerrainTileRenderComponent
 	MGTerrainTile* tile = nullptr;
 };
 
-// Invisible wall geometry - world-space vertices defining the base line, extruded by wallHeight
+// Invisible wall geometry - render-space base vertices, extruded upward by wallHeight
 struct InvisibleWallComponent
 {
-	std::vector<glm::vec3> vertices;  // World-space base vertices
+	std::vector<glm::vec3> vertices;  // Render-space base vertices
 	float wallHeight = 100.0f;        // Height to extrude upward
 };
 

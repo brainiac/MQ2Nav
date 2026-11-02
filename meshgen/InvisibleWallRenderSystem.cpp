@@ -188,12 +188,15 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 			glm::vec3 v1 = verts[j];
 			glm::vec3 v2 = verts[j + 1];
 
-			// Extrude upward by wall height
+			// Wall spans from slightly below each point up to wallHeight above it.
 			glm::vec3 v3 = v1;
-			v3.z += wallHeight;
+			v3.y += wallHeight;
 
 			glm::vec3 v4 = v2;
-			v4.z += wallHeight;
+			v4.y += wallHeight;
+
+			v1.y -= 5.0f;
+			v2.y -= 5.0f;
 
 			// Create quad vertices: v1 (bottom-left), v2 (bottom-right), v3 (top-left), v4 (top-right)
 			uint16_t baseIndex = static_cast<uint16_t>(allVertices.size());
