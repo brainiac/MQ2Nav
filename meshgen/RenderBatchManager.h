@@ -45,7 +45,7 @@ struct StaticMeshVertex
 	glm::vec2 uv;
 	uint32_t  colorDiffuse;  // ABGR
 	uint32_t  colorTint;
-
+	glm::vec2 uv2{ 0.0f };
 	static void Init();
 	static bgfx::VertexLayout& GetLayout();
 };
@@ -87,7 +87,8 @@ private:
 	bgfx::UniformHandle m_uDirectionalLightNormal = BGFX_INVALID_HANDLE;
 	bgfx::TextureHandle m_whiteTexture = BGFX_INVALID_HANDLE;
 
-	// EQG terrain
+	// terrain
+	bgfx::ProgramHandle m_regionTerrainProgram = BGFX_INVALID_HANDLE;
 	bgfx::ProgramHandle m_terrainProgram = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_texDetailMaskSampler = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_texDetailSamplers[3] = { BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE };

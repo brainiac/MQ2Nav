@@ -19,6 +19,7 @@ enum class ShaderProgram
 	StaticMesh,
 	Billboard,
 	Terrain,
+	RegionTerrain,
 
 	Count,
 };

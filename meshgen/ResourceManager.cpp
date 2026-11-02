@@ -29,6 +29,8 @@
 #include "shaders/billboard/vs_billboard.bin.h"
 #include "shaders/terrain/fs_terrain.bin.h"
 #include "shaders/terrain/vs_terrain.bin.h"
+#include "shaders/regionterrain/fs_regionterrain.bin.h"
+#include "shaders/regionterrain/vs_regionterrain.bin.h"
 
 #define DBG_STRINGIZE(_x) DBG_STRINGIZE_(_x)
 #define DBG_STRINGIZE_(_x) #_x
@@ -64,6 +66,7 @@ static EmbeddedShaderInfo s_embeddedShaders[] = {
 	EMBEDDED_SHADER(staticmesh),
 	EMBEDDED_SHADER(billboard),
 	EMBEDDED_SHADER(terrain),
+	EMBEDDED_SHADER(regionterrain),
 };
 
 static_assert(lengthof(s_embeddedShaders) == static_cast<size_t>(ShaderProgram::Count), "Embedded shader count mismatch.");

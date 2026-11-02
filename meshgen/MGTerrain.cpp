@@ -44,10 +44,11 @@ bool MGTerrain::BuildGPUBuffers()
 		v.position = m_vertices[i];
 		v.normal = m_normals[i];
 		v.uv = m_uvs[i];
+		if (i < m_uvs2.size())
+			v.uv2 = m_uvs2[i];
 
 		// This needs to be updated with inputs from material and global ambient
 		v.colorDiffuse = mq::MQColor(m_rgbColors[i]).ToABGR();
-		vertices.push_back(v);
 	}
 
 	struct FacesByMaterial

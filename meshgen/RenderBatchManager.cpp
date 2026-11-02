@@ -32,6 +32,7 @@ void StaticMeshVertex::Init()
 			.add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
 			.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
 			.add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true)
+			.add(bgfx::Attrib::TexCoord1, 2, bgfx::AttribType::Float)
 		.end();
 }
 
@@ -49,6 +50,43 @@ static glm::mat4 computeWorldInverseTranspose(const glm::mat4& worldMatrix)
 	inv[2] = glm::vec4(glm::normalize(glm::vec3(inv[2])), inv[2].w);
 
 	return glm::transpose(inv);
+}
+
+// Get texture bound to a named effect parameter
+static bgfx::TextureHandle GetEffectTexture(const eqg::Material& material, std::string_view name, bgfx::TextureHandle fallback)
+{
+	const eqg::STextureSet* textureSet = material.GetTextureSet();
+	if (!textureSet || textureSet->textures.empty())
+		return fallback;
+
+	const eqg::STexture& texture = textureSet->textures[textureSet->currentFrame];
+
+	for (const eqg::SFXParameter& param : material.GetEffectParams())
+	{
+		if (param.type != eqg::FXParameterType_Texture || param.name != name || param.index >= std::size(texture.textures))
+			continue;
+
+		if (const MGBitmap* bitmap = static_cast<const MGBitmap*>(texture.textures[param.index].get()))
+		{
+			if (bgfx::isValid(bitmap->GetTextureHandle()))
+				return bitmap->GetTextureHandle();
+		}
+		break;
+	}
+
+	return fallback;
+}
+
+// Get float value bound to a named effect parameter
+static float GetEffectFloat(const eqg::Material& material, std::string_view name, float fallback)
+{
+	for (const eqg::SFXParameter& param : material.GetEffectParams())
+	{
+		if (param.type == eqg::FXParameterType_Float && param.name == name)
+			return param.f_value;
+	}
+
+	return fallback;
 }
 
 RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
@@ -78,6 +116,7 @@ RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
 		BGFX_TEXTURE_NONE, bgfx::copy(&whitePixel, 4));
 
 	m_terrainProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Terrain);
+	m_regionTerrainProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::RegionTerrain);
 	m_texDetailMaskSampler = bgfx::createUniform("s_texDetailMask", bgfx::UniformType::Sampler);
 	m_texDetailSamplers[0] = bgfx::createUniform("s_texDetail0", bgfx::UniformType::Sampler);
 	m_texDetailSamplers[1] = bgfx::createUniform("s_texDetail1", bgfx::UniformType::Sampler);
@@ -232,6 +271,19 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 
 	encoder->setTexture(0, m_texColorSampler, hasTexture ? texHandle : m_whiteTexture);
 
+	// EQG region terrain has two detail maps weighted by the second uv set and modulated by a
+	// coverage map.
+	bool isRegionTerrain = batch.material && batch.material->GetType() == eqg::MaterialType_OpaqueTerrain;
+	if (isRegionTerrain)
+	{
+		encoder->setTexture(1, m_texDetailMaskSampler, GetEffectTexture(*batch.material, "e_TextureCoverage", m_whiteTexture));
+		encoder->setTexture(2, m_texDetailSamplers[0], GetEffectTexture(*batch.material, "e_TextureDetail1", m_whiteTexture));
+		encoder->setTexture(3, m_texDetailSamplers[1], GetEffectTexture(*batch.material, "e_TextureDetail2", m_whiteTexture));
+
+		glm::vec4 detailScale(GetEffectFloat(*batch.material, "e_fCoverageScale", 0.1f), 0.0f, 0.0f, 0.0f);
+		encoder->setUniform(m_uDetailScale, glm::value_ptr(detailScale));
+	}
+
 	bool useVertexColors = m_renderManager->GetUseVertexColors();
 	bool useVertexTints = m_renderManager->GetUseVertexTints();
 
@@ -350,7 +402,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	}
 	else
 	{
-		encoder->submit(View_Default, m_program);
+		encoder->submit(View_Default, isRegionTerrain ? m_regionTerrainProgram : m_program);
 	}
 }
 

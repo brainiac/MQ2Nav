@@ -453,6 +453,7 @@ public:
 	const std::string& GetTagStr() const { return m_tag; }
 
 	EMaterialType GetType() const { return m_type; }
+	const std::vector<SFXParameter>& GetEffectParams() const { return m_effectParams; }
 
 	bool RequiresUpdate() const
 	{
