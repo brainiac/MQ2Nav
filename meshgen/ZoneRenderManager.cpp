@@ -324,21 +324,24 @@ void ZoneRenderManager::RenderEntities()
 	const auto& scene = m_project->GetScene();
 	auto& registry = scene->GetRegistry();
 
-	auto view = registry.view<TransformComponent, AreaComponent>();
-	for (auto [entity, transform, area] : view.each())
+	if (GetDrawAreaVolumes())
 	{
-		if (registry.any_of<HiddenComponent>(entity))
-			continue;
+		auto view = registry.view<TransformComponent, AreaComponent>();
+		for (auto [entity, transform, area] : view.each())
+		{
+			if (registry.any_of<HiddenComponent>(entity))
+				continue;
 
-		// Get world space transform matrix
-		entt::handle handle{ registry, entity };
-		glm::mat4 worldMatrix = GetWorldSpaceTransformMatrix(handle);
+			// Get world space transform matrix
+			entt::handle handle{ registry, entity };
+			glm::mat4 worldMatrix = GetWorldSpaceTransformMatrix(handle);
 
-		mq::MQColor fillColor_ = area.color;
-		fillColor_.Alpha = 51;
-		uint32_t fillColor = fillColor_.ToABGR();
+			mq::MQColor fillColor_ = area.color;
+			fillColor_.Alpha = 51;
+			uint32_t fillColor = fillColor_.ToABGR();
 
-		m_debugDraw->DrawLineBox(worldMatrix, ImColor(fillColor), area.color.ToImColor());
+			m_debugDraw->DrawLineBox(worldMatrix, ImColor(fillColor), area.color.ToImColor());
+		}
 	}
 
 	// Note: WldAreaComponent entities with AreaVolumeComponent are rendered by AreaVolumeRenderSystem
@@ -367,9 +370,7 @@ void ZoneRenderManager::Render(float timeStep)
 			m_skeletalMeshSystem->Update();
 			m_skeletalMeshSystem->Render();
 
-			// Update and render invisible walls
-			m_invisibleWallSystem->Update();
-			m_invisibleWallSystem->Render();
+
 		}
 
 		m_pointLightSystem->Render();
@@ -380,6 +381,13 @@ void ZoneRenderManager::Render(float timeStep)
 		m_navMeshRender->Render();
 
 		m_areaVolumeSystem->Render();
+
+		if (m_geometryRenderMode != GeometryRenderMode::Collision)
+		{
+			// Update and render invisible walls
+			m_invisibleWallSystem->Update();
+			m_invisibleWallSystem->Render();
+		}
 	}
 
 	m_debugDraw->Render();
@@ -401,6 +409,15 @@ bool ZoneRenderManager::GetDrawInvisibleWalls() const
 void ZoneRenderManager::SetDrawInvisibleWalls(bool draw)
 {
 	m_invisibleWallSystem->SetVisible(draw);
+}
+
+float ZoneRenderManager::GetInvisibleWallAlpha() const
+{
+	return m_invisibleWallSystem->GetFillAlpha();
+}
+void ZoneRenderManager::SetInvisibleWallAlpha(float alpha)
+{
+	m_invisibleWallSystem->SetFillAlpha(glm::clamp(alpha, 0.0f, 1.0f));
 }
 
 bool ZoneRenderManager::GetDrawPointLights() const

@@ -151,9 +151,9 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 		return;
 	}
 
-	// Reserve space - each segment is a quad (4 vertices, 12 indices for double-sided, 4 edges)
+	// Reserve space - each segment is a quad (4 vertices, 6 indices, 4 edges)
 	allVertices.reserve(totalSegments * 4);
-	allIndices.reserve(totalSegments * 12);
+	allIndices.reserve(totalSegments * 6);
 	allLineInstances.reserve(totalSegments * 4);
 
 	size_t wallCount = 0;
@@ -175,7 +175,7 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 			continue;
 
 		// Get colors from render component
-		uint32_t fillColor = renderComp.fillColor;
+		uint32_t fillColor = (renderComp.fillColor & 0x00FFFFFF) | (static_cast<uint32_t>(m_fillAlpha * 255.0f + 0.5f) << 24);
 		uint32_t outlineColor = renderComp.outlineColor;
 		float lineWidth = renderComp.lineWidth;
 
@@ -203,7 +203,7 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 			allVertices.emplace_back(v3, fillColor);
 			allVertices.emplace_back(v4, fillColor);
 
-			// Two triangles for the quad (front-facing)
+			// Two triangles for the quad.
 			// Triangle 1: v1, v2, v3
 			allIndices.push_back(baseIndex + 0);
 			allIndices.push_back(baseIndex + 1);
@@ -213,17 +213,6 @@ void InvisibleWallRenderSystem::RebuildBuffers()
 			allIndices.push_back(baseIndex + 1);
 			allIndices.push_back(baseIndex + 3);
 			allIndices.push_back(baseIndex + 2);
-
-			// Back-facing triangles for double-sided rendering
-			// Triangle 3: v3, v2, v1
-			allIndices.push_back(baseIndex + 2);
-			allIndices.push_back(baseIndex + 1);
-			allIndices.push_back(baseIndex + 0);
-
-			// Triangle 4: v3, v4, v2
-			allIndices.push_back(baseIndex + 2);
-			allIndices.push_back(baseIndex + 3);
-			allIndices.push_back(baseIndex + 1);
 
 			// Outline edges - 4 edges per quad
 			// Bottom edge
@@ -292,7 +281,7 @@ void InvisibleWallRenderSystem::Render()
 		encoder->setIndexBuffer(m_volumeIB, 0, m_indexCount);
 		encoder->setState(
 			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
-			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
+			BGFX_STATE_DEPTH_TEST_LESS);
 
 		encoder->submit(View_Transparent, m_volumeProgram);
 	}
@@ -302,7 +291,7 @@ void InvisibleWallRenderSystem::Render()
 	{
 		ThickLineVertex::Encode(encoder, m_outlineVB, 0, m_edgeCount,
 			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
-			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
+			BGFX_STATE_DEPTH_TEST_LESS);
 	}
 
 	bgfx::end(encoder);

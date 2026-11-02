@@ -12,7 +12,11 @@
 
 #include <unordered_map>
 
-namespace eqg { struct SWorldTreeWLDData; }
+namespace eqg
+{
+	struct AreaEnvironment;
+	struct SWorldTreeWLDData;
+}
 
 class dtNavMesh;
 class dtNavMeshQuery;
@@ -121,8 +125,18 @@ public:
 	bool GetDrawAreaVolumes() const;
 	void SetDrawAreaVolumes(bool draw);
 
+	//void GetAreaVolumeFilter() const;
+	//void SetAreaVolumeFilter();
+
 	bool GetDrawInvisibleWalls() const;
 	void SetDrawInvisibleWalls(bool draw);
+
+	float GetInvisibleWallAlpha() const;
+	void SetInvisibleWallAlpha(float alpha);
+
+	// When true, invisible walls skip all lighting/vertex shading (flat texture or white).
+	bool GetInvisibleWallsUnlit() const { return m_invisibleWallsUnlit; }
+	void SetInvisibleWallsUnlit(bool unlit) { m_invisibleWallsUnlit = unlit; }
 
 	bool GetDrawPointLights() const;
 	void SetDrawPointLights(bool draw);
@@ -155,6 +169,7 @@ private:
 	bool m_drawCollisionMesh = false;
 	bool m_drawGrid = true;
 	bool m_useVertexColors = true;
+	bool m_invisibleWallsUnlit = false;
 	bool m_useVertexTints = true;
 	bool m_usePointLightShading = true;
 

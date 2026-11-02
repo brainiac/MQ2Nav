@@ -237,12 +237,18 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		isChromaHigh ? 0.75294117f : isChroma ? 0.0627450980392157 : 0.0f
 	);
 
+	// Unlit invisible walls: no vertex colors and zeroed lights make CalculateShading() return exactly 1.0.
+	bool unlit = isTransparent && m_renderManager->GetInvisibleWallsUnlit();
+	static const glm::vec4 s_zero(0.0f);
+
 	// Set the vertex colors uniform value
 	glm::vec4 uShadingMode(
-		useVertexColors ? 1.0f : 0.0f,  // 1.0 = modulate by vertex color, 0.0 = modulate by 1.0f
-		batch.material ? static_cast<float>(batch.material->m_alpha) / 255.0f : 1.0f, // use material alpha
-		useVertexTints && batch.isTint ? 1.0f : 0.0f,
-		m_activePointLights.posRadius[0].w < 0.001f ? 0 : 1.0f
+		// Invisible surfaces are untextured - without vertex colors they would shade to flat white.
+		!unlit && useVertexColors ? 1.0f : 0.0f,  // 1.0 = modulate by vertex color, 0.0 = modulate by 1.0f
+		// Invisible (RM_FILL_TRANSPARENT) surfaces have no real alpha - show them as a translucent overlay.
+		isTransparent ? m_renderManager->GetInvisibleWallAlpha() : batch.material ? static_cast<float>(batch.material->m_alpha) / 255.0f : 1.0f,
+		!unlit && useVertexTints && batch.isTint ? 1.0f : 0.0f,
+		unlit || m_activePointLights.posRadius[0].w < 0.001f ? 0 : 1.0f
 	);
 
 	// Special ambient color is infravision/ultravision + constant ambient.
@@ -252,8 +258,8 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	encoder->setUniform(m_uSpecialAmbient, glm::value_ptr(uSpecialAmbient));
 	encoder->setUniform(m_uTextureFlags, glm::value_ptr(uTextureFlags));
 	encoder->setUniform(m_uShadingMode, glm::value_ptr(uShadingMode));
-	encoder->setUniform(m_uDirectionalLightColor, glm::value_ptr(g_directionalLightColor));
-	encoder->setUniform(m_uDirectionalLightBounceColor, glm::value_ptr(g_directionalLightBounceColor));
+	encoder->setUniform(m_uDirectionalLightColor, glm::value_ptr(unlit ? s_zero : g_directionalLightColor));
+	encoder->setUniform(m_uDirectionalLightBounceColor, glm::value_ptr(unlit ? s_zero : g_directionalLightBounceColor));
 	encoder->setUniform(m_uDirectionalLightNormal, glm::value_ptr(g_directionalLightNormal));
 
 	// Set point light uniforms
@@ -268,7 +274,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
 		BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW;
 
-	if (isAlpha)
+	if (isAlpha || isTransparent)
 	{
 		state |= BGFX_STATE_BLEND_ALPHA;
 	}

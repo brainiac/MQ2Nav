@@ -27,6 +27,8 @@ void SaveViewSettings(ZoneRenderManager* renderManager)
 	mq::WritePrivateProfileBool("ViewSettings", "UseVertexColors", renderManager->GetUseVertexColors(), settingsFile);
 	mq::WritePrivateProfileBool("ViewSettings", "UseVertexTints", renderManager->GetUseVertexTints(), settingsFile);
 	mq::WritePrivateProfileBool("ViewSettings", "DrawInvisibleWalls", renderManager->GetDrawInvisibleWalls(), settingsFile);
+	mq::WritePrivateProfileFloat("ViewSettings", "InvisibleWallAlpha", renderManager->GetInvisibleWallAlpha(), settingsFile);
+	mq::WritePrivateProfileBool("ViewSettings", "InvisibleWallsUnlit", renderManager->GetInvisibleWallsUnlit(), settingsFile);
 	mq::WritePrivateProfileBool("ViewSettings", "UsePointLightShading", renderManager->UsePointLightShading(), settingsFile);
 	mq::WritePrivateProfileBool("ViewSettings", "DrawAreaVolumes", renderManager->GetDrawAreaVolumes(), settingsFile);
 	mq::WritePrivateProfileBool("ViewSettings", "DrawGrid", renderManager->GetDrawGrid(), settingsFile);
@@ -51,6 +53,8 @@ void LoadAndApplyViewSettings(ZoneRenderManager* renderManager)
 	renderManager->SetUseVertexColors(mq::GetPrivateProfileBool("ViewSettings", "UseVertexColors", true, settingsFile));
 	renderManager->SetUseVertexTints(mq::GetPrivateProfileBool("ViewSettings", "UseVertexTints", true, settingsFile));
 	renderManager->SetDrawInvisibleWalls(mq::GetPrivateProfileBool("ViewSettings", "DrawInvisibleWalls", false, settingsFile));
+	renderManager->SetInvisibleWallAlpha(mq::GetPrivateProfileFloat("ViewSettings", "InvisibleWallAlpha", 0.25f, settingsFile));
+	renderManager->SetInvisibleWallsUnlit(mq::GetPrivateProfileBool("ViewSettings", "InvisibleWallsUnlit", false, settingsFile));
 	renderManager->SetUsePointLightShading(mq::GetPrivateProfileBool("ViewSettings", "UsePointLightShading", true, settingsFile));
 	renderManager->SetDrawAreaVolumes(mq::GetPrivateProfileBool("ViewSettings", "DrawAreaVolumes", true, settingsFile));
 	renderManager->SetDrawGrid(mq::GetPrivateProfileBool("ViewSettings", "DrawGrid", true, settingsFile));
@@ -85,7 +89,7 @@ void ViewPanel::OnImGuiRender(bool* p_open)
 	{
 		auto renderManager = m_project->GetRenderManager();
 
-		ImGui::SeparatorText("Geometry");
+		ImGui::SeparatorText("Zone Geometry");
 
 		// Geometry render mode - collision mesh vs static meshes
 		bool drawTextured = renderManager->GetGeometryRenderMode() != GeometryRenderMode::Collision;
@@ -117,6 +121,26 @@ void ViewPanel::OnImGuiRender(bool* p_open)
 		{
 			renderManager->SetDrawInvisibleWalls(drawInvisibleWalls);
 			SaveViewSettings(renderManager.get());
+		}
+
+		if (drawInvisibleWalls)
+		{
+			ImGui::Indent();
+
+			float invisibleWallAlpha = renderManager->GetInvisibleWallAlpha();
+			if (ImGui::SliderFloat("Opacity", &invisibleWallAlpha, 0.0f, 1.0f, "%.2f"))
+				renderManager->SetInvisibleWallAlpha(invisibleWallAlpha);
+			if (ImGui::IsItemDeactivatedAfterEdit())
+				SaveViewSettings(renderManager.get());
+
+			bool invisibleWallsUnlit = renderManager->GetInvisibleWallsUnlit();
+			if (ImGui::Checkbox("Disable Shading", &invisibleWallsUnlit))
+			{
+				renderManager->SetInvisibleWallsUnlit(invisibleWallsUnlit);
+				SaveViewSettings(renderManager.get());
+			}
+
+			ImGui::Unindent();
 		}
 
 		bool usePointLightShading = renderManager->UsePointLightShading();

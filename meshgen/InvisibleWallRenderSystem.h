@@ -30,6 +30,9 @@ public:
 	float GetLineWidth() const { return m_lineWidth; }
 	void SetLineWidth(float width) { m_lineWidth = width; m_dirty = true; }
 
+	float GetFillAlpha() const { return m_fillAlpha; }
+	void SetFillAlpha(float alpha) { m_fillAlpha = alpha; m_dirty = true; }
+
 private:
 	void RebuildBuffers();
 	void DestroyBuffers();
@@ -56,6 +59,7 @@ private:
 	uint32_t m_edgeCount = 0;
 
 	float m_lineWidth = 2.0f;
+	float m_fillAlpha = 0.25f;
 
 	entt::connection m_invisibleWallConstructConnection;
 	entt::connection m_invisibleWallDestroyConnection;
