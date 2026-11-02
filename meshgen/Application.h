@@ -21,6 +21,7 @@ class Editor;
 
 extern ImFont* LCIconFont;
 extern ImFont* LCIconFontLarge;
+struct iam_context;
 
 class Application
 {
@@ -78,6 +79,8 @@ private:
 	float             m_time = 0.0f;
 	float             m_timeStep = 0;
 	bool              m_done = false;
+	iam_context*      m_iam_context = nullptr;
 
 	std::unique_ptr<Editor> m_editor;
+
 };

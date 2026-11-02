@@ -24,6 +24,7 @@
 #include "bx/math.h"
 #include "fmt/format.h"
 #include "glm/gtc/type_ptr.hpp"
+#include "imgui/imanim/im_anim.h"
 #include "SDL2/SDL.h"
 #include "spdlog/sinks/basic_file_sink.h"
 #include "spdlog/spdlog.h"
@@ -233,12 +234,16 @@ void Application::InitImGui()
 	colors[ImGuiCol_Separator] = ImVec4(0.75f, 0.75f, 0.75f, 0.38f);
 
 	ImGui_Impl_Init(m_window, context);
+	m_iam_context = iam_context_create();
+	iam_context_set_current(m_iam_context);
 }
 
 int Application::Shutdown()
 {
 	m_backgroundTaskManager->Stop();
 	m_editor->OnShutdown();
+
+	iam_context_destroy(m_iam_context);
 
 	g_resourceMgr->Shutdown();
 	g_render->Shutdown();

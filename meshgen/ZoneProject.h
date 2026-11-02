@@ -132,7 +132,7 @@ public:
 
 	void OnUpdate(float timeStep);
 	void OnShutdown();
-	void Render();
+	void Render(float timeStep);
 
 	std::shared_ptr<ZoneRenderManager> GetRenderManager() const { return m_renderManager; }
 	ZoneResourceManager* GetResourceManager() const { return m_resourceMgr.get(); }

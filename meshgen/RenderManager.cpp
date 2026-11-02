@@ -9,6 +9,7 @@
 
 #include "mq/base/Color.h"
 #include "imgui/imgui_impl.h"
+#include "imgui/imanim/im_anim.h"
 
 #include <bx/file.h>
 #include <bx/pixelformat.h>
@@ -242,6 +243,10 @@ void RenderManager::BeginImGui(float timeDelta, const Camera& camera)
 {
 	ImGui_Impl_NewFrame();
 	Im3D_NewFrame(timeDelta, camera);
+	iam_gc(6000);
+	iam_clip_gc(6000);
+	iam_update_begin_frame();
+	iam_clip_update(timeDelta);
 }
 
 void RenderManager::Im3D_DrawText()

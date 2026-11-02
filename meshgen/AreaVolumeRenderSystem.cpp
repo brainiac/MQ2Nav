@@ -5,20 +5,33 @@
 #include "pch.h"
 #include "AreaVolumeRenderSystem.h"
 
+#include <algorithm>
+
+#include "imgui_internal.h"
 #include "meshgen/CommonShaders.h"
 #include "meshgen/Components.h"
 #include "meshgen/EQComponents.h"
 #include "meshgen/GeometryUtils.h"
+#include "meshgen/RenderDebugDraw.h"
 #include "meshgen/ResourceManager.h"
+#include "meshgen/SelectionManager.h"
 #include "meshgen/ZoneRenderManager.h"
 
-#include "spdlog/spdlog.h"
 #include "glm/gtc/type_ptr.hpp"
 #include "imgui/imgui.h"
-
-#include <map>
+#include "imgui/imanim/im_anim.h"
 
 //============================================================================
+
+// Area-specific animation state, added to an area when selectionComponent is
+// added on an area volume.
+struct AreaSelectionAnimComponent
+{
+	ImGuiID clipID = 0;
+	ImGuiID instanceID = 0;
+};
+
+static const ImGuiID CH_COLOR = ImHashStr("color");
 
 AreaVolumeRenderSystem::AreaVolumeRenderSystem(ZoneRenderManager* renderManager)
 {
@@ -54,6 +67,8 @@ void AreaVolumeRenderSystem::SetRegistry(entt::registry* registry)
 		m_areaVolumeDestroyConnection.release();
 		m_hiddenConstructConnection.release();
 		m_hiddenDestroyConnection.release();
+		m_selectedConstructConnection.release();
+		m_selectedDestroyConnection.release();
 	}
 
 	m_registry = registry;
@@ -69,6 +84,11 @@ void AreaVolumeRenderSystem::SetRegistry(entt::registry* registry)
 			.connect<&AreaVolumeRenderSystem::OnHiddenConstruct>(this);
 		m_hiddenDestroyConnection = m_registry->on_destroy<HiddenComponent>()
 			.connect<&AreaVolumeRenderSystem::OnHiddenDestroy>(this);
+
+		m_selectedConstructConnection = m_registry->on_construct<SelectionComponent>()
+			.connect<&AreaVolumeRenderSystem::OnSelectionConstruct>(this);
+		m_selectedDestroyConnection = m_registry->on_destroy<SelectionComponent>()
+			.connect<&AreaVolumeRenderSystem::OnSelectionDestroy>(this);
 	}
 
 	m_dirty = true;
@@ -100,6 +120,54 @@ void AreaVolumeRenderSystem::OnHiddenDestroy(entt::registry& registry, entt::ent
 	{
 		m_dirty = true;
 	}
+}
+
+void AreaVolumeRenderSystem::OnSelectionConstruct(entt::registry& registry, entt::entity entity)
+{
+	// Create per-entity ImAnim clip with the entity's actual color
+	ImColor baseColor;
+
+	if (auto* area = registry.try_get<AreaComponent>(entity))
+		baseColor = area->color.ToImColor();
+	else if (auto* area2 = registry.try_get<WldAreaComponent>(entity))
+		baseColor = area2->color.ToImColor();
+	else
+		return;
+
+	ImColor white(1.0f, 1.0f, 1.0f, 1.0f);
+	ImColor toColor(baseColor);
+	toColor.Value.x = std::min(toColor.Value.x + 0.4f, 1.0f);
+	toColor.Value.y = std::min(toColor.Value.y + 0.4f, 1.0f);
+	toColor.Value.z = std::min(toColor.Value.z + 0.4f, 1.0f);
+
+	ImGuiID clipId = ImHashData(&entity, sizeof(entity), ImHashStr("area_sel_clip"));
+	ImGuiID instId = ImHashData(&entity, sizeof(entity), ImHashStr("area_sel_inst"));
+
+	iam_clip::begin(clipId)
+		.key_color(CH_COLOR, 0.0f, baseColor, iam_col_oklab, iam_ease_in_out_quad)
+		.key_color(CH_COLOR, .75f, toColor, iam_col_oklab, iam_ease_in_out_quad)
+		.key_color(CH_COLOR, 1.5f, baseColor, iam_col_oklab, iam_ease_in_out_quad)
+		.set_loop(true, iam_dir_normal)
+		.end();
+
+	iam_play(clipId, instId);
+
+	registry.emplace<AreaSelectionAnimComponent>(entity, clipId, instId);
+	m_dirty = true;
+}
+
+void AreaVolumeRenderSystem::OnSelectionDestroy(entt::registry& registry, entt::entity entity)
+{
+	auto* area = registry.try_get<AreaSelectionAnimComponent>(entity);
+	if (!area)
+		return;
+
+	iam_instance inst = iam_get_instance(area->instanceID);
+	if (inst.valid())
+		inst.destroy();
+
+	registry.remove<AreaSelectionAnimComponent>(entity);
+	m_dirty = true;
 }
 
 void AreaVolumeRenderSystem::DestroyBuffers()
@@ -141,6 +209,14 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 
 	for (auto entity : view)
 	{
+		// Skip hidden entities
+		if (m_registry->any_of<HiddenComponent>(entity))
+			continue;
+
+		// Skip selected entities - they are rendered separately with animation
+		if (m_selectionMgr && m_selectionMgr->IsSelected(entity))
+			continue;
+
 		// Combine volumes in this color group
 		std::vector<glm::vec3> vertices;
 		std::vector<std::vector<uint16_t>> faces;
@@ -284,7 +360,7 @@ void AreaVolumeRenderSystem::RebuildBuffers()
 	m_dirty = false;
 }
 
-void AreaVolumeRenderSystem::Update()
+void AreaVolumeRenderSystem::Update(float timeStep)
 {
 	if (m_dirty)
 	{
@@ -297,35 +373,102 @@ void AreaVolumeRenderSystem::Render()
 	if (!m_registry || !m_visible)
 		return;
 
-	if (!bgfx::isValid(m_volumeVB) || !bgfx::isValid(m_volumeIB))
-		return;
-
-	// Render filled volumes 
-
-	if (m_numIndices == 0 && m_numEdges == 0)
-		return;
-
-	bgfx::Encoder* encoder = bgfx::begin();
-
-	if (m_numIndices != 0)
+	// Render static batch
+	if (bgfx::isValid(m_volumeVB) && bgfx::isValid(m_volumeIB) && (m_numIndices != 0 || m_numEdges != 0))
 	{
-		encoder->setVertexBuffer(0, m_volumeVB);
-		encoder->setIndexBuffer(m_volumeIB, 0, m_numIndices);
-		encoder->setState(
-			BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
-			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z |
-			BGFX_STATE_CULL_CW);
+		bgfx::Encoder* encoder = bgfx::begin();
 
-		encoder->submit(View_Transparent, m_simpleColorProgram);
+		if (m_numIndices != 0)
+		{
+			encoder->setVertexBuffer(0, m_volumeVB);
+			encoder->setIndexBuffer(m_volumeIB, 0, m_numIndices);
+			encoder->setState(
+				BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
+				BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z |
+				BGFX_STATE_CULL_CW);
+
+			encoder->submit(View_Transparent, m_simpleColorProgram);
+		}
+
+		// Render outlines
+		if (bgfx::isValid(m_outlineVB) && m_numEdges != 0)
+		{
+			ThickLineVertex::Encode(encoder, m_outlineVB, 0, m_numEdges,
+				BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
+				BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
+		}
+
+		bgfx::end(encoder);
 	}
 
-	// Render outlines
-	if (bgfx::isValid(m_outlineVB) && m_numEdges != 0)
-	{
-		ThickLineVertex::Encode(encoder, m_outlineVB, 0, m_numEdges,
-			BGFX_STATE_MSAA | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA |
-			BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_WRITE_Z);
-	}
+	// Render selected volumes with animated color
+	RenderSelectedVolumes();
+}
 
-	bgfx::end(encoder);
+void AreaVolumeRenderSystem::RenderSelectedVolumes()
+{
+	if (!m_selectionMgr || !m_registry)
+		return;
+
+	RenderDebugDraw* debugDraw = m_renderManager->GetDebugDraw();
+	if (!debugDraw)
+		return;
+
+	auto view = m_registry->view<AreaSelectionAnimComponent, TransformComponent>();
+	for (auto entity : view)
+	{
+		if (m_registry->any_of<HiddenComponent>(entity))
+			continue;
+
+		const auto& anim = view.get<AreaSelectionAnimComponent>(entity);
+		const auto& xform = view.get<TransformComponent>(entity);
+
+		auto* areaVolume = m_registry->try_get<AreaVolumeComponent>(entity);
+		if (!areaVolume)
+			continue;
+
+		if (areaVolume->vertices.empty() || areaVolume->faces.empty())
+			continue;
+
+		iam_instance inst = iam_get_instance(anim.instanceID);
+
+		ImVec4 animColor(1, 1, 1, 1);
+		if (inst.valid())
+			inst.get_color(CH_COLOR, &animColor);
+
+		uint32_t fillColor = ImColor(animColor.x, animColor.y, animColor.z, 0.4f);
+		uint32_t outlineColor = ImColor(animColor.x, animColor.y, animColor.z, 1.0f);
+
+		// Transform vertices to world space
+		glm::mat4 worldMat = xform.GetMatrix();
+		std::vector<glm::vec3> worldVerts;
+		worldVerts.reserve(areaVolume->vertices.size());
+		for (const auto& v : areaVolume->vertices)
+		{
+			worldVerts.emplace_back(worldMat * glm::vec4(v, 1.0f));
+		}
+
+		// Draw triangulated faces
+		for (const auto& face : areaVolume->faces)
+		{
+			for (size_t i = 0; i + 2 < face.size(); ++i)
+			{
+				debugDraw->DrawTriangle(
+					worldVerts[face[0]],
+					worldVerts[face[i + 1]],
+					worldVerts[face[i + 2]],
+					fillColor);
+			}
+		}
+
+		// Draw outline
+		for (const auto& face : areaVolume->faces)
+		{
+			for (size_t i = 0; i < face.size(); ++i)
+			{
+				size_t next = (i + 1) % face.size();
+				debugDraw->DrawLine(worldVerts[face[i]], worldVerts[face[next]], outlineColor, 3.0f);
+			}
+		}
+	}
 }

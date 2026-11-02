@@ -4,6 +4,14 @@
 #include "meshgen/PanelManager.h"
 
 class Editor;
+class ZoneRenderManager;
+
+// Standalone persistence for view settings - usable from toolbar and ViewPanel alike.
+// Reads current state from the render manager and writes to config.
+void SaveViewSettings(ZoneRenderManager* renderManager);
+
+// Loads persisted settings and applies them to the render manager.
+void LoadAndApplyViewSettings(ZoneRenderManager* renderManager);
 
 class ViewPanel : public PanelWindow
 {

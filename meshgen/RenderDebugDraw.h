@@ -2,6 +2,7 @@
 
 #include "meshgen/CommonShaders.h"
 
+#include "common/math/aabb.h"
 #include "imgui/imgui.h"
 
 class RenderDebugDraw
@@ -55,6 +56,9 @@ public:
 
 	void DrawLineBox(const glm::mat4x4& transform, uint32_t fillColor, uint32_t wireframeColor);
 	void DrawLineBox(const glm::mat4x4& transform, const ImColor& fillColor, const ImColor& wireframeColor);
+
+	void DrawLineBox(const glm::mat4x4& transform, aabb boundingBox, uint32_t fillColor, uint32_t wireframeColor);
+	void DrawLineBox(const glm::mat4x4& transform, aabb boundingBox, const ImColor& fillColor, const ImColor& wireframeColor);
 
 private:
 	std::vector<ThickPointVertex> m_points;

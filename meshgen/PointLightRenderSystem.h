@@ -10,8 +10,6 @@
 #include "glm/vec4.hpp"
 #include "imgui/imgui.h"
 
-#include <vector>
-
 class ZoneRenderManager;
 
 class PointLightRenderSystem

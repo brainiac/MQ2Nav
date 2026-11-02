@@ -344,13 +344,13 @@ void ZoneRenderManager::RenderEntities()
 	// Note: WldAreaComponent entities with AreaVolumeComponent are rendered by AreaVolumeRenderSystem
 }
 
-void ZoneRenderManager::Render()
+void ZoneRenderManager::Render(float timeStep)
 {
 	if (m_project && m_project->IsZoneLoaded())
 	{
 		// Update and render point lights
 		m_pointLightSystem->Update();
-		m_areaVolumeSystem->Update();
+		m_areaVolumeSystem->Update(timeStep);
 
 		// Render geometry based on current mode
 		if (m_geometryRenderMode == GeometryRenderMode::Collision)
@@ -381,9 +381,6 @@ void ZoneRenderManager::Render()
 
 		m_areaVolumeSystem->Render();
 	}
-
-	if (m_selectionMgr)
-		m_selectionMgr->RenderSelection(this);
 
 	m_debugDraw->Render();
 }
@@ -416,10 +413,15 @@ void ZoneRenderManager::SetDrawPointLights(bool draw)
 	m_pointLightSystem->SetVisible(draw);
 }
 
-void ZoneRenderManager::InvalidatePointLights()
+void ZoneRenderManager::InvalidateScene()
 {
 	m_pointLightSystem->SetDirty();
 	m_staticMeshSystem->SetDirty();
+}
+
+void ZoneRenderManager::SetSelectionManager(SelectionManager* selMgr)
+{
+	m_areaVolumeSystem->SetSelectionManager(selMgr);
 }
 
 bool ZoneRenderManager::GetUseVertexColors() const

@@ -47,6 +47,19 @@ struct taabb
 	}
 
 	template <typename U>
+	constexpr taabb operator*(U scalar)
+	{
+		taabb temp(*this);
+		temp.min.x *= static_cast<T>(scalar);
+		temp.min.y *= static_cast<T>(scalar);
+		temp.min.z *= static_cast<T>(scalar);
+		temp.max.x *= static_cast<T>(scalar);
+		temp.max.y *= static_cast<T>(scalar);
+		temp.max.z *= static_cast<T>(scalar);
+		return temp;
+	}
+
+	template <typename U>
 	constexpr taabb& operator+=(U scalar)
 	{
 		this->min.x += static_cast<T>(scalar);

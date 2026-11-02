@@ -89,7 +89,7 @@ public:
 	void SetRegistry(entt::registry* registry);
 
 	void DestroyObjects();
-	void Render();
+	void Render(float timeStep);
 
 	void Rebuild();
 
@@ -127,8 +127,9 @@ public:
 	bool GetDrawPointLights() const;
 	void SetDrawPointLights(bool draw);
 
-	void InvalidatePointLights();
-	void SetSelectionManager(SelectionManager* selMgr) { m_selectionMgr = selMgr; }
+	void InvalidateScene();
+
+	void SetSelectionManager(SelectionManager* selMgr);
 
 	bool GetUseVertexColors() const;
 	void SetUseVertexColors(bool use);
@@ -169,8 +170,6 @@ private:
 	GeometryRenderMode m_geometryRenderMode = GeometryRenderMode::Models;
 
 	glm::vec4 m_constantAmbientColor;
-
-	SelectionManager* m_selectionMgr = nullptr;
 };
 
 extern ZoneRenderManager* g_zoneRenderManager;

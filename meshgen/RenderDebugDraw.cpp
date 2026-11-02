@@ -312,8 +312,25 @@ void RenderDebugDraw::DrawLineBox(const glm::mat4x4& transform, uint32_t fillCol
 	DrawLineBox(transform, ImColor(fillColor), ImColor(wireframeColor));
 }
 
+static constexpr uint16_t faceIndices[6][12] = {
+	{ 4, 6, 5,  4, 7, 6,   4, 5, 6,  4, 6, 7 },
+	{ 0, 1, 2,  0, 2, 3,   0, 2, 1,  0, 3, 2 },
+	{ 1, 6, 2,  1, 5, 6,   1, 2, 6,  1, 6, 5 },
+	{ 0, 3, 7,  0, 7, 4,   0, 7, 3,  0, 4, 7 },
+	{ 2, 7, 3,  2, 6, 7,   2, 3, 7,  2, 7, 6 },
+	{ 0, 5, 1,  0, 4, 5,   0, 1, 5,  0, 5, 4 },
+};
+
+static constexpr uint16_t edgeIndices[12][2] = {
+	{ 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 },
+	{ 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 },
+	{ 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
+};
+
 void RenderDebugDraw::DrawLineBox(const glm::mat4x4& transform, const ImColor& fillColor, const ImColor& wireframeColor)
 {
+	assert(m_numPendingVerts == 0);
+
 	static constexpr glm::vec3 unitCubeVerts[8] = {
 		{ -0.5f, -0.5f, -0.5f },
 		{  0.5f, -0.5f, -0.5f },
@@ -325,28 +342,67 @@ void RenderDebugDraw::DrawLineBox(const glm::mat4x4& transform, const ImColor& f
 		{ -0.5f,  0.5f,  0.5f },
 	};
 
-	static constexpr uint16_t faceIndices[6][12] = {
-		{ 4, 6, 5,  4, 7, 6,   4, 5, 6,  4, 6, 7 },
-		{ 0, 1, 2,  0, 2, 3,   0, 2, 1,  0, 3, 2 },
-		{ 1, 6, 2,  1, 5, 6,   1, 2, 6,  1, 6, 5 },
-		{ 0, 3, 7,  0, 7, 4,   0, 7, 3,  0, 4, 7 },
-		{ 2, 7, 3,  2, 6, 7,   2, 3, 7,  2, 7, 6 },
-		{ 0, 5, 1,  0, 4, 5,   0, 1, 5,  0, 5, 4 },
-	};
-
-	static constexpr uint16_t edgeIndices[12][2] = {
-		{ 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 },
-		{ 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 },
-		{ 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
-	};
-
-	assert(m_numPendingVerts == 0);
-
 	// Transform vertices to world space
 	glm::vec3 verts[8];
 	for (int i = 0; i < 8; ++i)
 	{
 		glm::vec4 v = transform * glm::vec4(unitCubeVerts[i], 1.0f);
+		verts[i] = glm::vec3(v);
+	}
+
+	if (fillColor.Value.w > 0)
+	{
+		uint16_t baseIndex = static_cast<uint16_t>(m_tris.size());
+		for (int i = 0; i < 8; ++i)
+		{
+			m_tris.emplace_back(verts[i], fillColor);
+		}
+
+		for (int face = 0; face < 6; ++face)
+		{
+			for (int tri = 0; tri < 12; ++tri)
+			{
+				m_triIndices.push_back(baseIndex + faceIndices[face][tri]);
+			}
+		}
+	}
+
+	if (wireframeColor.Value.w > 0)
+	{
+		for (int edge = 0; edge < 12; ++edge)
+		{
+			const glm::vec3& v0 = verts[edgeIndices[edge][0]];
+			const glm::vec3& v1 = verts[edgeIndices[edge][1]];
+			m_lines.emplace_back(v0, 2.0f, wireframeColor, v1, 2.0f, wireframeColor);
+		}
+	}
+}
+
+void RenderDebugDraw::DrawLineBox(const glm::mat4x4& transform, aabb boundingBox, uint32_t fillColor, uint32_t wireframeColor)
+{
+	DrawLineBox(transform, boundingBox, ImColor(fillColor), ImColor(wireframeColor));
+}
+
+void RenderDebugDraw::DrawLineBox(const glm::mat4x4& transform, aabb boundingBox, const ImColor& fillColor, const ImColor& wireframeColor)
+{
+	assert(m_numPendingVerts == 0);
+
+	const glm::vec3 cubeVerts[8] = {
+		{ boundingBox[0], boundingBox[1], boundingBox[2] },
+		{ boundingBox[3], boundingBox[1], boundingBox[2] },
+		{ boundingBox[3], boundingBox[1], boundingBox[5] },
+		{ boundingBox[0], boundingBox[1], boundingBox[5] },
+		{ boundingBox[0], boundingBox[4], boundingBox[2] },
+		{ boundingBox[3], boundingBox[4], boundingBox[2] },
+		{ boundingBox[3], boundingBox[4], boundingBox[5] },
+		{ boundingBox[0], boundingBox[4], boundingBox[5] },
+	};
+
+	// Transform vertices to world space
+	glm::vec3 verts[8];
+	for (int i = 0; i < 8; ++i)
+	{
+		glm::vec4 v = transform * glm::vec4(cubeVerts[i], 1.0f);
 		verts[i] = glm::vec3(v);
 	}
 

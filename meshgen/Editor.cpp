@@ -58,7 +58,7 @@ void Editor::OnInit()
 	m_panelManager->AddPanel<ArchiveBrowserPanel>(this);
 	m_panelManager->AddPanel<BitmapBrowserPanel>(this);
 	m_panelManager->AddPanel<MaterialBrowserPanel>(this);
-	m_panelManager->AddPanel<SceneObjectsPanel>(this);
+	m_sceneObjectsPanel = m_panelManager->AddPanel<SceneObjectsPanel>(this);
 
 	m_panelManager->AddDockingLayout({
 		.splits = {
@@ -153,7 +153,8 @@ void Editor::OnUpdate(float timeStep)
 
 	m_meshTool->handleRender(m_camera.GetViewProjMtx(), g_render->GetViewport());
 
-	m_project->Render();
+	m_project->Render(timeStep);
+	m_selectionMgr->RenderSelection(timeStep);
 }
 
 void Editor::OnImGuiRender()
@@ -618,12 +619,136 @@ void Editor::UI_DrawToolbar()
 
 		ToolbarSeparator();
 
+		//
+		// View Toggle Buttons
+		//
+
+		if (m_project && m_project->IsZoneLoaded())
+		{
+			auto renderManager = m_project->GetRenderManager();
+
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 0));
+
+			// Geometry group
+			{
+				bool drawTextured = renderManager->GetGeometryRenderMode() != GeometryRenderMode::Collision;
+				if (ToolbarButton(ICON_LC_IMAGE "##DrawTextured", "Draw Textured", false, nullptr, drawTextured))
+				{
+					renderManager->SetGeometryRenderMode(drawTextured ? GeometryRenderMode::Collision : GeometryRenderMode::Models);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool useVertexColors = renderManager->GetUseVertexColors();
+				if (ToolbarButton(ICON_LC_SUN "##VertexLighting", "Diffuse Vertex Lighting", !drawTextured, nullptr, useVertexColors))
+				{
+					renderManager->SetUseVertexColors(!useVertexColors);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool useVertexTints = renderManager->GetUseVertexTints();
+				if (ToolbarButton(ICON_LC_PALETTE "##VertexTints", "Vertex Tints", !drawTextured, nullptr, useVertexTints))
+				{
+					renderManager->SetUseVertexTints(!useVertexTints);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool drawInvisibleWalls = renderManager->GetDrawInvisibleWalls();
+				if (ToolbarButton(ICON_LC_BRICK_WALL "##InvisibleWalls", "Invisible Walls", !drawTextured, nullptr, drawInvisibleWalls))
+				{
+					renderManager->SetDrawInvisibleWalls(!drawInvisibleWalls);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool usePointLightShading = renderManager->UsePointLightShading();
+				if (ToolbarButton(ICON_LC_LIGHTBULB "##PointLightShading", "Point Light Shading", !drawTextured, nullptr, usePointLightShading))
+				{
+					renderManager->SetUsePointLightShading(!usePointLightShading);
+					SaveViewSettings(renderManager.get());
+				}
+			}
+
+			ImGui::PopStyleVar();
+			ToolbarSeparator();
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 0));
+
+			// Scene elements group
+			{
+				bool drawAreaVolumes = renderManager->GetDrawAreaVolumes();
+				if (ToolbarButton(ICON_LC_HEXAGON "##AreaVolumes", "Area Volumes", false, nullptr, drawAreaVolumes))
+				{
+					renderManager->SetDrawAreaVolumes(!drawAreaVolumes);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool drawGrid = renderManager->GetDrawGrid();
+				if (ToolbarButton(ICON_LC_GRID_3X3 "##DrawGrid", "Draw Grid", false, nullptr, drawGrid))
+				{
+					renderManager->SetDrawGrid(!drawGrid);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool drawPointLights = renderManager->GetDrawPointLights();
+				if (ToolbarButton(ICON_LC_SPARKLE "##DrawPointLights", "Draw Point Lights", false, nullptr, drawPointLights))
+				{
+					renderManager->SetDrawPointLights(!drawPointLights);
+					SaveViewSettings(renderManager.get());
+				}
+			}
+
+			ImGui::PopStyleVar();
+			ToolbarSeparator();
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 0));
+
+			// Nav mesh group
+			{
+				auto navMeshRender = renderManager->GetNavMeshRender();
+				uint32_t flags = navMeshRender->GetFlags();
+
+				bool drawNavMesh = navMeshRender->IsVisible();
+				if (ToolbarButton(ICON_LC_ROUTE "##DrawNavMesh", "Draw Navigation Mesh", false, nullptr, drawNavMesh))
+				{
+					navMeshRender->SetVisible(!drawNavMesh);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool drawTiles = (flags & ZoneNavMeshRender::DRAW_TILES) != 0;
+				if (ToolbarButton(ICON_LC_LAYOUT_GRID "##DrawTiles", "Draw Tiles", !drawNavMesh, nullptr, drawTiles))
+				{
+					navMeshRender->SetFlags(flags ^ ZoneNavMeshRender::DRAW_TILES);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool drawTileBounds = (flags & ZoneNavMeshRender::DRAW_TILE_BOUNDARIES) != 0;
+				if (ToolbarButton(ICON_LC_GRID_2X2 "##DrawTileBounds", "Draw Tile Boundaries", !drawNavMesh, nullptr, drawTileBounds))
+				{
+					navMeshRender->SetFlags(flags ^ ZoneNavMeshRender::DRAW_TILE_BOUNDARIES);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool drawVolumes = (flags & ZoneNavMeshRender::DRAW_VOLUMES) != 0;
+				if (ToolbarButton(ICON_LC_BOX "##DrawVolumes", "Draw Volumes", false, nullptr, drawVolumes))
+				{
+					navMeshRender->SetFlags(flags ^ ZoneNavMeshRender::DRAW_VOLUMES);
+					SaveViewSettings(renderManager.get());
+				}
+
+				bool drawOffmesh = (flags & ZoneNavMeshRender::DRAW_OFFMESH_CONNS) != 0;
+				if (ToolbarButton(ICON_LC_WAYPOINTS "##DrawOffmesh", "Draw Offmesh Connections", false, nullptr, drawOffmesh))
+				{
+					navMeshRender->SetFlags(flags ^ ZoneNavMeshRender::DRAW_OFFMESH_CONNS);
+					SaveViewSettings(renderManager.get());
+				}
+			}
+
+			ImGui::PopStyleVar();
+		}
+
+		ToolbarSeparator();
+
 
 		//
 		// Camera Controls
 		//
-
-		ImGui::Spring(0.25f);
 
 		// Current Position
 		ToolbarIconText(ICON_MD_EXPLORE, "Camera position", mq::imgui::LargeTextFont);
@@ -1100,14 +1225,12 @@ void Editor::SetProject(const std::shared_ptr<ZoneProject>& zoneProject)
 	// Update the window title
 	std::string windowTitle = fmt::format("MacroQuest NavMesh Generator - {}", m_project->GetDisplayName());
 	Application::Get().SetWindowTitle(windowTitle);
-	m_selectionMgr->Clear();
 
 	if (m_scene)
 		m_selectionMgr->SetRegistry(&m_scene->GetRegistry());
 
-	if (auto renderMgr = m_project->GetRenderManager())
-		renderMgr->SetSelectionManager(m_selectionMgr.get());
-
+	m_selectionMgr->OnProjectChanged(m_project);
+	m_project->GetRenderManager()->SetSelectionManager(m_selectionMgr.get());
 	m_panelManager->OnProjectChanged(m_project);
 	m_meshTool->OnProjectChanged(m_project);
 

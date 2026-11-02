@@ -18,6 +18,7 @@ class ImportExportSettingsDialog;
 class NavMeshProject;
 class NavMeshTool;
 class PanelManager;
+class SceneObjectsPanel;
 class SelectionManager;
 class ZonePicker;
 
@@ -95,6 +96,7 @@ private:
 	std::shared_ptr<Scene> m_scene;
 
 	std::unique_ptr<PanelManager> m_panelManager;         // UI Panel Manager
+	std::shared_ptr<SceneObjectsPanel> m_sceneObjectsPanel; // Scene objects panel
 	std::unique_ptr<ZonePicker>   m_zonePicker;           // UI Zone Picker
 	std::unique_ptr<ImportExportSettingsDialog> m_importExportSettings; // UI Import/Export Settings Dialog
 	std::unique_ptr<NavMeshTool> m_meshTool;              // The mesh tool that we use to build/manipulate the mesh

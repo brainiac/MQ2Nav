@@ -35,6 +35,10 @@ struct HiddenComponent
 {
 };
 
+struct SelectionComponent
+{
+};
+
 struct HierarchicalComponent
 {
 	entt::entity parent = entt::null;

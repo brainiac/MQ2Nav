@@ -223,9 +223,9 @@ void ZoneProject::OnShutdown()
 	m_scene->Clear();
 }
 
-void ZoneProject::Render()
+void ZoneProject::Render(float timeStep)
 {
-	m_renderManager->Render();
+	m_renderManager->Render(timeStep);
 }
 
 void ZoneProject::LoadZone(bool loadNavMesh)

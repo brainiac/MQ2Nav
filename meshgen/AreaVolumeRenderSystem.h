@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
+class SelectionManager;
 class ZoneRenderManager;
 
 class AreaVolumeRenderSystem
@@ -21,7 +22,9 @@ public:
 	void SetRegistry(entt::registry* registry);
 	void SetDirty() { m_dirty = true; }
 
-	void Update();
+	void SetSelectionManager(SelectionManager* selMgr) { m_selectionMgr = selMgr; }
+
+	void Update(float timeStep);
 	void Render();
 
 	bool GetVisible() const { return m_visible; }
@@ -35,16 +38,20 @@ public:
 
 private:
 	void RebuildBuffers();
+	void RenderSelectedVolumes();
 	void DestroyBuffers();
 
 	void OnAreaVolumeConstruct(entt::registry& registry, entt::entity entity);
 	void OnAreaVolumeDestroy(entt::registry& registry, entt::entity entity);
 	void OnHiddenConstruct(entt::registry& registry, entt::entity entity);
 	void OnHiddenDestroy(entt::registry& registry, entt::entity entity);
+	void OnSelectionConstruct(entt::registry& registry, entt::entity entity);
+	void OnSelectionDestroy(entt::registry& registry, entt::entity);
 
 private:
 	entt::registry* m_registry = nullptr;
 	ZoneRenderManager* m_renderManager = nullptr;
+	SelectionManager* m_selectionMgr = nullptr;
 	bool m_visible = true;
 
 	// area volumes
@@ -64,4 +71,6 @@ private:
 	entt::connection m_areaVolumeDestroyConnection;
 	entt::connection m_hiddenConstructConnection;
 	entt::connection m_hiddenDestroyConnection;
+	entt::connection m_selectedConstructConnection;
+	entt::connection m_selectedDestroyConnection;
 };

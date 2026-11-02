@@ -1081,6 +1081,7 @@ void ZoneResourceManager::AddActor(const eqg::ActorPtr& actor)
 
 		collisionComponent.collisionModel = actor->GetCollisionModel();
 		collisionComponent.boundingRadius = actor->GetBoundingRadius();
+		collisionComponent.boundingBox = actor->GetCollisionModel()->GetDefinition()->m_aabb;
 	}
 
 	// Add render component if actor has a renderable SimpleModel

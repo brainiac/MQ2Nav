@@ -33,6 +33,7 @@ struct CollisionComponent
 {
 	eqg::SimpleModelPtr collisionModel;
 	float boundingRadius;
+	aabb boundingBox{ aabb::init_invalid };
 };
 
 struct PointLightComponent
