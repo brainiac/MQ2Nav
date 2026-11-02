@@ -104,6 +104,12 @@
     <ClInclude Include="shaders\billboard\vs_billboard.bin.h">
       <DependentUpon>shaders\billboard\vs_billboard.sc</DependentUpon>
     </ClInclude>
+    <ClInclude Include="shaders\terrain\fs_terrain.bin.h">
+      <DependentUpon>shaders\terrain\fs_terrain.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\terrain\vs_terrain.bin.h">
+      <DependentUpon>shaders\terrain\vs_terrain.sc</DependentUpon>
+    </ClInclude>
     <ClInclude Include="shaders\lines\fs_lines.bin.h">
       <DependentUpon>shaders\lines\fs_lines.sc</DependentUpon>
     </ClInclude>
@@ -244,6 +250,9 @@
     <None Include="shaders\billboard\fs_billboard.sc" />
     <None Include="shaders\billboard\varying.def.sc" />
     <None Include="shaders\billboard\vs_billboard.sc" />
+    <None Include="shaders\terrain\fs_terrain.sc" />
+    <None Include="shaders\terrain\varying.def.sc" />
+    <None Include="shaders\terrain\vs_terrain.sc" />
     <None Include="shaders\imgui\varying.def.sc" />
     <None Include="shaders\lines\fs_lines.sc" />
     <None Include="shaders\lines\varying.def.sc" />

@@ -8,6 +8,7 @@
 #include "meshgen/CommonShaders.h"
 #include "meshgen/ResourceManager.h"
 #include "meshgen/MGBitmap.h"
+#include "meshgen/MGTerrainTile.h"
 #include "meshgen/RenderManager.h"
 #include "meshgen/ZoneRenderManager.h"
 
@@ -75,6 +76,13 @@ RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
 	uint32_t whitePixel = 0xFFFFFFFF;
 	m_whiteTexture = bgfx::createTexture2D(1, 1, false, 1, bgfx::TextureFormat::RGBA8,
 		BGFX_TEXTURE_NONE, bgfx::copy(&whitePixel, 4));
+
+	m_terrainProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Terrain);
+	m_texDetailMaskSampler = bgfx::createUniform("s_texDetailMask", bgfx::UniformType::Sampler);
+	m_texDetailSamplers[0] = bgfx::createUniform("s_texDetail0", bgfx::UniformType::Sampler);
+	m_texDetailSamplers[1] = bgfx::createUniform("s_texDetail1", bgfx::UniformType::Sampler);
+	m_texDetailSamplers[2] = bgfx::createUniform("s_texDetail2", bgfx::UniformType::Sampler);
+	m_uDetailScale = bgfx::createUniform("u_detailScale", bgfx::UniformType::Vec4);
 
 	// Initialize vertex layouts
 	StaticMeshVertex::Init();
@@ -154,6 +162,15 @@ RenderBatchManager::~RenderBatchManager()
 		m_whiteTexture = BGFX_INVALID_HANDLE;
 	}
 
+	for (bgfx::UniformHandle* handle : { &m_texDetailMaskSampler, &m_texDetailSamplers[0], &m_texDetailSamplers[1], &m_texDetailSamplers[2], &m_uDetailScale })
+	{
+		if (bgfx::isValid(*handle))
+		{
+			bgfx::destroy(*handle);
+			*handle = BGFX_INVALID_HANDLE;
+		}
+	}
+
 	m_renderManager = nullptr;
 }
 
@@ -175,8 +192,8 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		return;
 
 	// Invisible surfaces only draw as an overlay when enabled. the shader would discard them anyway.
-	bool isInvisible = batch.material ? batch.material->IsTransparent() : !batch.isOpaqueUntextured;
-	if ((!batch.material || batch.material->IsTransparent()) && !m_renderManager->GetDrawInvisibleWalls())
+	bool isInvisible = !batch.material || batch.material->IsTransparent();
+	if (isInvisible && !m_renderManager->GetDrawInvisibleWalls())
 		return;
 
 	bgfx::Encoder* encoder = bgfx::begin();
@@ -211,12 +228,6 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 
 			hasTexture = bgfx::isValid(texHandle);
 		}
-	}
-	else if (batch.isOpaqueUntextured)
-	{
-		// Bind white as a blank texture
-		texHandle = m_whiteTexture;
-		hasTexture = true;
 	}
 
 	encoder->setTexture(0, m_texColorSampler, hasTexture ? texHandle : m_whiteTexture);
@@ -340,5 +351,67 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	else
 	{
 		encoder->submit(View_Default, m_program);
+	}
+}
+
+void RenderBatchManager::RenderTerrainTile(const MGTerrainTile& tile)
+{
+	if (tile.GetIndexCount() == 0)
+		return;
+
+	const glm::mat4 identity(1.0f);
+	const glm::vec4 shadingMode(
+		m_renderManager->GetUseVertexColors() ? 1.0f : 0.0f,
+		1.0f,
+		m_renderManager->GetUseVertexTints() ? 1.0f : 0.0f,
+		0.0f);  // terrain doesn't use point lights
+	const glm::vec4 specialAmbient = m_renderManager->GetConstantAmbientColor();
+
+	// Tiles without ecosystems still draw once, untextured.
+	static const MGTerrainTileLayer s_untextured;
+	const auto& layers = tile.GetLayers();
+	const size_t passCount = std::max<size_t>(layers.size(), 1);
+
+	bgfx::Encoder* encoder = bgfx::begin();
+
+	for (size_t pass = 0; pass < passCount; ++pass)
+	{
+		const MGTerrainTileLayer& layer = layers.empty() ? s_untextured : layers[pass];
+
+		encoder->setTransform(glm::value_ptr(identity));
+		encoder->setUniform(m_uNormalMatrix, glm::value_ptr(identity));
+		encoder->setUniform(m_uShadingMode, glm::value_ptr(shadingMode));
+		encoder->setUniform(m_uGlobalAmbient, glm::value_ptr(g_globalAmbient));
+		encoder->setUniform(m_uSpecialAmbient, glm::value_ptr(specialAmbient));
+		encoder->setUniform(m_uDirectionalLightColor, glm::value_ptr(g_directionalLightColor));
+		encoder->setUniform(m_uDirectionalLightBounceColor, glm::value_ptr(g_directionalLightBounceColor));
+		encoder->setUniform(m_uDirectionalLightNormal, glm::value_ptr(g_directionalLightNormal));
+
+		glm::vec4 detailScale(layer.detailRepeat[0], layer.detailRepeat[1], layer.detailRepeat[2],
+			static_cast<float>(layer.numDetailMaps));
+		encoder->setUniform(m_uDetailScale, glm::value_ptr(detailScale));
+
+		auto valid = [this](bgfx::TextureHandle handle) { return bgfx::isValid(handle) ? handle : m_whiteTexture; };
+
+		encoder->setTexture(0, m_texColorSampler, valid(layer.colorTexture));
+		encoder->setTexture(1, m_texDetailMaskSampler, valid(layer.detailMaskTexture));
+		for (uint32_t d = 0; d < 3; ++d)
+		{
+			// Unused detail slots have a zero mask weight, so any texture works.
+			bgfx::TextureHandle detail = d < layer.numDetailMaps
+				? static_cast<MGBitmap*>(layer.detailMaps[d].get())->GetTextureHandle() : m_whiteTexture;
+			encoder->setTexture(static_cast<uint8_t>(2 + d), m_texDetailSamplers[d], valid(detail));
+		}
+
+		encoder->setVertexBuffer(0, tile.GetVertexBuffer());
+		encoder->setIndexBuffer(tile.GetIndexBuffer(), 0, tile.GetIndexCount());
+
+		// Same geometry each pass: later ecosystems blend over the first with LEQUAL depth.
+		uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_CULL_CW;
+		state |= pass == 0
+			? BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LESS
+			: BGFX_STATE_BLEND_ALPHA | BGFX_STATE_DEPTH_TEST_LEQUAL;
+		encoder->setState(state);
+		encoder->submit(View_Default, m_terrainProgram);
 	}
 }

@@ -10,6 +10,7 @@
 #include <cstdint>
 
 class ZoneRenderManager;
+class MGTerrainTile;
 struct MaterialBatch;
 
 namespace bgfx
@@ -34,7 +35,6 @@ struct MaterialBatch
 
 	bool isAlphaBlend = false;
 	bool isTint = false;
-	bool isOpaqueUntextured = false;    // no material - draw opaque with a white texture
 };
 
 // Vertex format for static mesh rendering
@@ -65,6 +65,9 @@ public:
 	void RenderMaterialBatch(const glm::mat4& worldMtx, const MaterialBatch& batch,
 		bgfx::VertexBufferHandle vertexBuffer, bgfx::IndexBufferHandle indexBuffer);
 
+	// Draws an EQG terrain tile: one pass per ecosystem, the first opaque and the rest alpha blended over it.
+	void RenderTerrainTile(const MGTerrainTile& tile);
+
 	void SetActivePointLights(const ActivePointLights* lights);
 
 	bgfx::ProgramHandle GetProgram() const { return m_program; }
@@ -83,6 +86,12 @@ private:
 	bgfx::UniformHandle m_uDirectionalLightBounceColor = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_uDirectionalLightNormal = BGFX_INVALID_HANDLE;
 	bgfx::TextureHandle m_whiteTexture = BGFX_INVALID_HANDLE;
+
+	// EQG terrain
+	bgfx::ProgramHandle m_terrainProgram = BGFX_INVALID_HANDLE;
+	bgfx::UniformHandle m_texDetailMaskSampler = BGFX_INVALID_HANDLE;
+	bgfx::UniformHandle m_texDetailSamplers[3] = { BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE };
+	bgfx::UniformHandle m_uDetailScale = BGFX_INVALID_HANDLE;
 
 	// Point light uniforms
 	bgfx::UniformHandle m_uPointLightPosRadius = BGFX_INVALID_HANDLE;

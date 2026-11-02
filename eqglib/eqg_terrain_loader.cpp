@@ -349,6 +349,7 @@ bool TerrainSystem::LoadTiles()
 			}
 		}
 
+		m_tilesByLoc[{ tile->m_tileLoc.x, tile->m_tileLoc.y }] = tile.get();
 		m_tiles.push_back(tile);
 	}
 
@@ -403,6 +404,124 @@ bool TerrainSystem::LoadInvisibleWalls()
 	}
 
 	return true;
+}
+
+TerrainTile* TerrainSystem::GetTile(int lng, int lat) const
+{
+	auto iter = m_tilesByLoc.find({ lng, lat });
+	return iter != m_tilesByLoc.end() ? iter->second : nullptr;
+}
+
+TerrainEcosystemPtr TerrainSystem::GetEcosystem(std::string_view name)
+{
+	if (auto iter = m_ecosystems.find(name); iter != m_ecosystems.end())
+		return iter->second;
+
+	std::string key(name);
+	TerrainEcosystemPtr& result = m_ecosystems[key];
+
+	std::vector<char> buffer;
+	if (key.empty() || !m_archive->Get(key + ".eco", buffer))
+	{
+		EQG_LOG_WARN("Terrain ecosystem '{}' not found.", name);
+		return nullptr;
+	}
+
+	auto ecosystem = std::make_shared<TerrainEcosystem>();
+	ecosystem->name = key;
+
+	// Only the texture part is needed for rendering; object and flora parts are ignored.
+	std::vector<std::string> tokens = ParseConfigFile(buffer.data(), buffer.size());
+	bool inTexturePart = false;
+	TerrainEcosystemLayer* layer = nullptr;
+
+	auto next = [&](size_t& i) -> const std::string&
+	{
+		static const std::string empty;
+		return ++i < tokens.size() ? tokens[i] : empty;
+	};
+	auto nextFloat = [&](size_t& i)
+	{
+		const std::string& s = next(i);
+		return s.empty() ? 0.0f : std::stof(s);
+	};
+	auto nextInt = [&](size_t& i)
+	{
+		const std::string& s = next(i);
+		return s.empty() ? 0 : std::stoi(s);
+	};
+
+	try
+	{
+		for (size_t i = 0; i < tokens.size(); ++i)
+		{
+			const std::string& token = tokens[i];
+
+			if (token == "*TEXTUREPART")
+			{
+				inTexturePart = true;
+				continue;
+			}
+
+			if (token == "*END_TEXTUREPART")
+				break;
+
+			if (!inTexturePart)
+				continue;
+
+			if (token == "*LAYER")
+			{
+				layer = &ecosystem->layers.emplace_back();
+				layer->name = next(i);
+			}
+			else if (token == "*END_LAYER")
+				layer = nullptr;
+			else if (!layer)
+				continue;
+			else if (token == "*MINHEIGHT")
+				layer->minHeight = nextFloat(i);
+			else if (token == "*MAXHEIGHT")
+				layer->maxHeight = nextFloat(i);
+			else if (token == "*HEIGHTTOL")
+				layer->heightTol = nextFloat(i);
+			else if (token == "*MINSLOPE")
+				layer->minSlope = nextFloat(i);
+			else if (token == "*MAXSLOPE")
+				layer->maxSlope = nextFloat(i);
+			else if (token == "*SLOPETOL")
+				layer->slopeTol = nextFloat(i);
+			else if (token == "*COVERMAP" || token == "*COLORMAP")
+				layer->coverMap = next(i);
+			else if (token == "*BLENDMAP")
+				layer->blendMap = next(i);
+			else if (token == "*BLENDSOFTNESS")
+				layer->blendSoftness = nextInt(i);
+			else if (token == "*LAYERINGMAP" || token == "*COVERAGEMAP")
+				layer->layeringMap = next(i);
+			else if (token == "*DETAILMAP")
+				layer->detailMap = next(i);
+			else if (token == "*NORMALMAP")
+				layer->normalMap = next(i);
+			else if (token == "*DETAILREPEAT")
+				layer->detailRepeat = static_cast<uint32_t>(nextInt(i));
+			else if (token == "*NORMALREPEAT")
+				layer->normalRepeat = static_cast<uint32_t>(nextInt(i));
+		}
+	}
+	catch (const std::exception& e)
+	{
+		EQG_LOG_ERROR("Failed to parse terrain ecosystem '{}': {}", key, e.what());
+		return nullptr;
+	}
+
+	if (ecosystem->layers.empty())
+	{
+		EQG_LOG_WARN("Terrain ecosystem '{}' has no texture layers.", key);
+		return nullptr;
+	}
+
+	result = ecosystem;
+	return result;
 }
 
 bool TerrainSystem::LoadWaterSheets()
@@ -810,27 +929,31 @@ bool TerrainTile::Load(BufferReader& reader, int version)
 	if (!reader.read(m_lavaLevel))
 		return false;
 
-	// TODO: Handle flora layers
+	// Ecosystems (texture layers). The first is the base; the rest carry a coverage mask.
 	uint32_t layer_count = 0;
 	if (!reader.read(layer_count))
 		return false;
 
-	if (layer_count > 0)
+	for (uint32_t layer = 0; layer < layer_count; ++layer)
 	{
-		std::string base_material = reader.read_cstr();
+		const char* eco_name = reader.read_cstr();
 
-		uint32_t overlay_count = 0;
-		for (uint32_t layer = 1; layer < layer_count; ++layer)
+		TerrainTileEcosystem tileEco;
+		if (layer > 0)
 		{
-			const char* material = reader.read_cstr();
-
-			uint32_t detail_mask_dim = reader.read<uint32_t>();
-			uint32_t detail_mask_size = detail_mask_dim * detail_mask_dim;
-
-			uint8_t* detail_mask_bytes = reader.read_array<uint8_t>(detail_mask_size);
-
-			++overlay_count;
+			tileEco.maskSize = reader.read<uint32_t>();
+			const uint32_t maskBytes = tileEco.maskSize * tileEco.maskSize;
+			const uint8_t* mask_bytes = reader.read_array<uint8_t>(maskBytes);
+			if (maskBytes > 0 && !mask_bytes)
+				return false;
+			if (maskBytes > 0)
+				tileEco.mask.assign(mask_bytes, mask_bytes + maskBytes);
 		}
+
+		// Unknown or layerless ecosystems are dropped; the first remaining one acts as the base.
+		tileEco.ecosystem = m_terrain->GetEcosystem(eco_name ? eco_name : "");
+		if (tileEco.ecosystem)
+			m_ecosystems.push_back(std::move(tileEco));
 	}
 
 	// Load object instances

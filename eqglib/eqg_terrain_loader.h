@@ -1,11 +1,12 @@
 #pragma once
 
+#include "container_util.h"
 #include "eqg_structs.h"
 #include "eqg_loader.h"
 #include "eqg_types_fwd.h"
 
 #include <memory>
-#include <map>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace eqg {
@@ -290,6 +291,43 @@ public:
 using TerrainLightPtr = std::shared_ptr<TerrainLight>;
 
 //-------------------------------------------------------------------------------
+// Terrain Ecosystems (texture part of <name>.eco)
+
+struct TerrainEcosystemLayer
+{
+	std::string              name;
+	float                    minHeight = -10000.0f;
+	float                    maxHeight = 10000.0f;
+	float                    heightTol = 0.0f;
+	float                    minSlope = 0.0f;          // degrees
+	float                    maxSlope = 90.0f;
+	float                    slopeTol = 0.0f;
+	std::string              coverMap;                 // per-tile colour, resampled to the tile texture size
+	std::string              blendMap;                 // edge blend map ("default.bmp" = none)
+	int                      blendSoftness = 0;        // 0..100
+	std::string              layeringMap;              // unused: never set to a shipped map
+	std::string              detailMap;                // tiled high-frequency diffuse
+	std::string              normalMap;
+	uint32_t                 detailRepeat = 1;
+	uint32_t                 normalRepeat = 1;
+};
+
+struct TerrainEcosystem
+{
+	std::string              name;
+	std::vector<TerrainEcosystemLayer> layers;  // first layer is the base layer
+};
+using TerrainEcosystemPtr = std::shared_ptr<TerrainEcosystem>;
+
+// Ecosystem applied to a tile. The first one is the tile's base and has no mask.
+struct TerrainTileEcosystem
+{
+	TerrainEcosystemPtr      ecosystem;
+	uint32_t                 maskSize = 0;     // mask is maskSize x maskSize, row-major (x = lng, y = lat)
+	std::vector<uint8_t>     mask;
+};
+
+//-------------------------------------------------------------------------------
 // Terrain Tile
 
 class TerrainTile
@@ -334,6 +372,7 @@ public:
 	std::vector<TerrainObjectPtr> m_objects;
 	std::vector<TerrainObjectGroupPtr> m_groups;
 	std::vector<TerrainLightPtr> m_lights;
+	std::vector<TerrainTileEcosystem> m_ecosystems;
 
 	TerrainSystem*           m_terrain = nullptr;
 };
@@ -341,6 +380,15 @@ using TerrainTilePtr = std::shared_ptr<TerrainTile>;
 
 //-------------------------------------------------------------------------------
 // Terrain System
+
+struct TileLocHash
+{
+	size_t operator()(const std::pair<int, int>& loc) const noexcept
+	{
+		uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(loc.first)) << 32) | static_cast<uint32_t>(loc.second);
+		return std::hash<uint64_t>{}(key);
+	}
+};
 
 class TerrainSystem
 {
@@ -357,6 +405,8 @@ public:
 	glm::vec2 GetZoneMin() const { return m_zoneMin; }
 
 	std::vector<TerrainTilePtr>& GetTiles() { return m_tiles; }
+	TerrainTile* GetTile(int lng, int lat) const;
+	Archive* GetArchive() const { return m_archive; }
 	uint32_t GetQuadsPerTile() const { return m_params.quads_per_tile; }
 	float GetUnitsPerVertex() const { return m_params.units_per_vert; }
 	uint32_t GetQuadCount() const { return m_quadCount; }
@@ -369,6 +419,7 @@ public:
 	const SEQZoneParameters& GetParams() const { return m_params; }
 
 	TerrainObjectGroupDefinition* GetObjectGroupDefinition(const std::string& name);
+	TerrainEcosystemPtr GetEcosystem(std::string_view name);
 	WaterSheetDataPtr GetWaterSheetData(uint32_t index) const;
 	TerrainLightDefinitionPtr GetLightDefinition(std::string_view tag);
 	TerrainObjectPtr CreateTerrainObject(std::string_view name, int objectID);
@@ -405,6 +456,9 @@ public:
 
 	std::vector<TerrainLightPtr>   m_lights;
 	std::vector<TerrainAreaPtr>    m_areas;
+
+	std::unordered_map<std::pair<int, int>, TerrainTile*, TileLocHash> m_tilesByLoc;
+	ci_unordered::map<std::string, TerrainEcosystemPtr> m_ecosystems;  // by lowercase name; null if missing/empty
 };
 
 } // namespace eqg

@@ -18,6 +18,7 @@ enum class ShaderProgram
 	Primitives_Points,
 	StaticMesh,
 	Billboard,
+	Terrain,
 
 	Count,
 };

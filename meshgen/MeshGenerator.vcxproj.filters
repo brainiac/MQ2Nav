@@ -63,6 +63,9 @@
     <Filter Include="Shaders\billboard">
       <UniqueIdentifier>{21d16a07-7c07-453b-bf13-c5b8436c1220}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Shaders\terrain">
+      <UniqueIdentifier>{6b7f2c1e-3d4a-4e5b-9c8d-1a2b3c4d5e6f}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Shaders\points">
       <UniqueIdentifier>{e1ae9ac4-1580-4e15-96c5-0eaf7db7dbf1}</UniqueIdentifier>
     </Filter>
@@ -469,6 +472,12 @@
     <ClInclude Include="shaders\billboard\vs_billboard.bin.h">
       <Filter>Shaders\billboard</Filter>
     </ClInclude>
+    <ClInclude Include="shaders\terrain\fs_terrain.bin.h">
+      <Filter>Shaders\terrain</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\terrain\vs_terrain.bin.h">
+      <Filter>Shaders\terrain</Filter>
+    </ClInclude>
     <ClInclude Include="shaders\staticmesh\fs_staticmesh.bin.h">
       <Filter>Shaders\staticmesh</Filter>
     </ClInclude>
@@ -599,6 +608,15 @@
     </None>
     <None Include="shaders\billboard\varying.def.sc">
       <Filter>Shaders\billboard</Filter>
+    </None>
+    <None Include="shaders\terrain\fs_terrain.sc">
+      <Filter>Shaders\terrain</Filter>
+    </None>
+    <None Include="shaders\terrain\vs_terrain.sc">
+      <Filter>Shaders\terrain</Filter>
+    </None>
+    <None Include="shaders\terrain\varying.def.sc">
+      <Filter>Shaders\terrain</Filter>
     </None>
     <None Include="shaders\imgui\varying.def.sc">
       <Filter>Shaders\imgui</Filter>

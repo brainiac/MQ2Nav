@@ -216,6 +216,8 @@ bool ZoneResourceManager::BuildScene(Scene& scene)
 		}
 		SPDLOG_DEBUG("Created {} terrain tile entities", m_terrainTiles.size());
 
+		GenerateTerrainTileLayers(m_resourceMgr.get(), terrainSystem.get(), m_terrainTiles);
+
 		// Create invisible wall entities
 		for (const auto& wall : terrainSystem->GetInvisWalls())
 		{

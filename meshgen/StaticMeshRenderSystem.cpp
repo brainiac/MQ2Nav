@@ -391,17 +391,7 @@ void StaticMeshRenderSystem::Render()
 		if (!tile->HasGPUBuffers())
 			continue;
 
-		glm::mat4 identity(1.0f);
-
-		// Render each material batch
-		for (const MaterialBatch& matBatch : tile->GetMaterialBatches())
-		{
-			if (matBatch.indexCount == 0)
-				continue;
-
-			batchMgr->RenderMaterialBatch(identity, matBatch,
-				tile->GetVertexBuffer(), tile->GetIndexBuffer());
-		}
+		batchMgr->RenderTerrainTile(*tile);
 	}
 
 	// Render static meshes
