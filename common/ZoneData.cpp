@@ -19,6 +19,8 @@
 
 namespace fs = std::filesystem;
 
+using namespace std::string_view_literals;
+
 typedef std::shared_ptr<EQEmu::EQG::Geometry> ModelPtr;
 typedef std::shared_ptr<EQEmu::S3D::Geometry> OldModelPtr;
 
@@ -187,16 +189,10 @@ public:
 
 		EQEmu::PFS::Archive archive;
 
-		for (int i = 0; i < 3; i++)
+		for (std::string_view suffix : { ""sv, "_obj"sv, "_obj2"sv, "_2_obj"sv})
 		{
-			std::string suffix;
-			if (i > 0)
-				suffix = "_obj";
-			if (i > 1)
-				suffix += std::to_string(i);
-
-			std::string wld_name = m_zd->GetZoneName() + suffix + ".wld";
-			std::string file_name = fmt::format("{}\\{}.s3d", m_zd->GetEQPath(), m_zd->GetZoneName() + suffix);
+			std::string wld_name = fmt::format("{}{}.wld", m_zd->GetZoneName(), suffix);
+			std::string file_name = fmt::format("{}\\{}{}.s3d", m_zd->GetEQPath(), m_zd->GetZoneName(), suffix);
 
 			EQEmu::S3DLoader loader;
 			std::vector<EQEmu::S3D::WLDFragment> frags;
