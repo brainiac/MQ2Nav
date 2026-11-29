@@ -2,16 +2,16 @@
 // Main.cpp
 //
 
-#include <iostream>
-#include <args/args.hxx>
-
+#include "cli/MeshCommands.h"
 #include "common/NavMesh.h"
 
-#include <filesystem>
-#include <fmt/format.h>
+#include "args/args.hxx"
+#include "fmt/format.h"
+#include "spdlog/spdlog.h"
+#include "spdlog/sinks/stdout_color_sinks.h"
 
-#include <spdlog/spdlog.h>
-#include <spdlog/sinks/stdout_color_sinks.h>
+#include <filesystem>
+#include <iostream>
 
 namespace fs = std::filesystem;
 
@@ -24,6 +24,22 @@ int main(int argc, char** argv)
 		args::Positional<std::string> inputMesh(convert, "input", "Input navmesh file to load", args::Options::Required);
 		args::Positional<std::string> outputMesh(convert, "output", "Output navmesh file to save");
 		args::ValueFlag<int> meshVersion(convert, "version", "Navmesh version to save (defaults to latest)", { "version" }, (int)NavMeshHeaderVersion::Latest);
+	args::Command validate(commands, "validate", "Check that a navmesh loads and print its stats");
+		args::Positional<std::string> validateMesh(validate, "mesh", "Navmesh file to validate", args::Options::Required);
+		args::Flag validateJson(validate, "json", "Print output as JSON", { "json" });
+		args::Flag validatePretty(validate, "pretty", "Indent the JSON output (with --json)", { "pretty" });
+	args::Command exportCmd(commands, "export", "Export connections, volumes, area types and settings to a JSON file");
+		args::Positional<std::string> exportMesh(exportCmd, "mesh", "Navmesh file to export", args::Options::Required);
+		args::Positional<std::string> exportOut(exportCmd, "output", "Output JSON file", args::Options::Required);
+		args::Flag exportJson(exportCmd, "json", "Print output as JSON", { "json" });
+		args::Flag exportPretty(exportCmd, "pretty", "Indent the JSON output (with --json)", { "pretty" });
+	args::Command diff(commands, "diff", "Compare two navmeshes and report what was removed or changed");
+		args::Positional<std::string> diffOld(diff, "old", "Original navmesh file", args::Options::Required);
+		args::Positional<std::string> diffNew(diff, "new", "New navmesh file", args::Options::Required);
+		args::ValueFlag<float> diffTolerance(diff, "distance", "Max distance between matching points (defaults to 0.5)", { "tolerance" }, 0.5f);
+		args::Flag diffStrict(diff, "strict", "Also return 2 if settings or tile geometry changed", { "strict" });
+		args::Flag diffJson(diff, "json", "Print output as JSON", { "json" });
+		args::Flag diffPretty(diff, "pretty", "Indent the JSON output (with --json)", { "pretty" });
 
 	args::Group arguments("arguments");
 	args::GlobalOptions globals(parser, arguments);
@@ -47,8 +63,10 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	// Init logging
-	auto logger = spdlog::stdout_color_mt("Console");
+	// Init logging. With --json, stdout is reserved for the JSON result, so logs (including errors
+	// from the commands and from navmesh loading) go to stderr.
+	const bool json = validateJson || exportJson || diffJson;
+	auto logger = json ? spdlog::stderr_color_mt("Console") : spdlog::stdout_color_mt("Console");
 	spdlog::set_default_logger(logger);
 	spdlog::set_pattern("%^%l:%$ %v");
 	if (verbose)
@@ -104,6 +122,11 @@ int main(int argc, char** argv)
 
 		case NavMesh::LoadResult::Success:
 			break;
+
+		case NavMesh::LoadResult::None:
+		default:
+			SPDLOG_ERROR("Load failed");
+			return 1;
 		}
 
 		NavMeshHeaderVersion version = static_cast<NavMeshHeaderVersion>(meshVersion.Get());
@@ -117,7 +140,20 @@ int main(int argc, char** argv)
 		else
 		{
 			fmt::print("Failed!\n");
+			return 1;
 		}
+	}
+	else if (validate)
+	{
+		return ValidateMesh(validateMesh.Get(), validateJson, validatePretty);
+	}
+	else if (exportCmd)
+	{
+		return ExportMesh(exportMesh.Get(), exportOut.Get(), exportJson, exportPretty);
+	}
+	else if (diff)
+	{
+		return DiffMeshes(diffOld.Get(), diffNew.Get(), diffTolerance.Get(), diffStrict, diffJson, diffPretty);
 	}
 	else
 	{
