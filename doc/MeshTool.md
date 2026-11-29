@@ -1,6 +1,6 @@
 # MeshTool
 
-`MeshTool.exe` is a command line tool for working with `.navmesh` files outside of the game.
+`MeshTool.exe` is a command line tool for working with `.navmesh` files.
 
 ```
 MeshTool <command> [options]
@@ -55,8 +55,9 @@ hand-placed connections and volumes were removed.
 | Convex volumes | Outline and height range. Vertex order doesn't matter (any starting vertex, either winding). |
 | Area types | Id |
 
-Each of these is reported as removed, added or changed. A match that differs in name, area, type or direction counts
-as changed. When several items are close together, the closest pairs are matched first.
+Each of these is reported as removed, added or changed. A matched connection counts as changed if its name, area, type
+or direction differs, a volume if its name or area differs, and an area type if any of its properties differ. When
+several items are close together, the closest pairs are matched first.
 
 The diff also lists build settings that differ (including `partitionType`), and compares tile/polygon counts and
 per-tile geometry. A tile counts as changed if its vertex positions (rounded to 0.1) or its polygons (vertices, area,
@@ -89,5 +90,5 @@ failure the exit code is 1.
 
 By default the JSON is printed on one line. Supply `--pretty` to pretty-print it.
 
-Locations in `diff` output (`startLoc`, `endLoc`, `firstVertLoc`) are in `/loc` order: Y, X, Z. At most 50 changed
+Locations in `diff` output (`startPos`, `endPos`, `firstVertPos`) are in `/loc` order: Y, X, Z. At most 50 changed
 tiles are listed, but the `changed` count is the full total.

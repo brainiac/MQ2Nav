@@ -7,7 +7,7 @@ This project consists of three parts: The MacroQuest Plugin (MQ2Nav.dll), the Me
 
 The MeshGenerator tool is used for generating and editing the properties of navmeshes
 
-MeshTool is a command line tool for converting, validating and comparing navmesh files. See [doc/MeshTool.md](doc/MeshTool.md)
+MeshTool is a command line tool for converting, validating, exporting and comparing navmesh files. See [doc/MeshTool.md](doc/MeshTool.md)
 
 Screenshots
 -----------
