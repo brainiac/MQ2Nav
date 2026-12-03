@@ -43,7 +43,7 @@ private:
 	const clock::duration c_activationCooldown;
 
 	PDOOR m_closestDoor = nullptr;
-	std::unordered_map<uint8_t, float> m_distanceCache;
+	std::unordered_map<uint32_t, float> m_distanceCache;
 	glm::vec3 m_lastPos;
 
 	struct DoorActivation
