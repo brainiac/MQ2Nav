@@ -55,7 +55,7 @@ void SwitchHandler::SetActive(bool active)
 
 inline bool ShouldAutoUseSwitch(PDOOR door)
 {
-	if (door && door->bVisible && door->bUsable
+	if (door && door->pActor && door->bVisible && door->bUsable
 		&& !SwitchIsTeleporter(door->Type)
 		&& !SwitchIsNeighborhoodDoor(door->Type)
 		&& door->Key == -1 /* todo: support keys */)
@@ -71,6 +71,24 @@ inline bool ShouldAutoUseSwitch(PDOOR door)
 	}
 
 	return false;
+}
+
+// Distance from a spawn position to the nearest point on the door's collision box.
+static float GetDoorDistance(PDOOR door, const glm::vec3& myPos)
+{
+	CAABox box = door->pActor->GetCollisionBox(false, false);
+	const glm::mat4& world = *(const glm::mat4*)door->pActor->GetObjectToWorldMatrix();
+	glm::mat3 rotation = glm::mat3(world) / glm::length(world[0]);
+
+	// actor world space is (Y, X, Z) in spawn terms
+	glm::vec3 offset = myPos.yxz - world[3].xyz;
+	glm::vec3 local = glm::transpose(rotation) * offset;
+
+	glm::vec3 center(box.center.X, box.center.Y, box.center.Z);
+	glm::vec3 extents(box.extents.X, box.extents.Y, box.extents.Z);
+	glm::vec3 closest = glm::clamp(local, center - extents, center + extents);
+
+	return glm::distance(local, closest);
 }
 
 // accepts any callable of type void (PDOOR)
@@ -123,13 +141,12 @@ void SwitchHandler::OnPulse()
 		if (!ShouldAutoUseSwitch(door))
 			return;
 
-		glm::vec3 doorPos{ door->DefaultX, door->DefaultY, door->DefaultZ };
 		float distance;
 
 		auto it = m_distanceCache.find(door->ID);
 		if (it == m_distanceCache.end())
 		{
-			distance = glm::distance(myPos, doorPos);
+			distance = GetDoorDistance(door, myPos);
 			m_distanceCache[door->ID] = distance;
 		}
 		else
@@ -140,7 +157,7 @@ void SwitchHandler::OnPulse()
 				|| (dist < c_updateDistThreshold && dist >= c_triggerThreshold && doFast)
 				|| dist < c_triggerThreshold)
 			{
-				dist = glm::distance(myPos, doorPos);
+				dist = GetDoorDistance(door, myPos);
 			}
 
 			distance = dist;
