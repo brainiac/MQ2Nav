@@ -53,6 +53,12 @@ public:
 	bool GetUseMaxExtents() const { return m_useMaxExtents; }
 	void SetUseMaxExtents(bool use);
 
+	static constexpr int MinTerrainTextureQuality = 0;
+	static constexpr int MaxTerrainTextureQuality = 3;
+
+	int GetTerrainTextureQuality() const { return m_terrainTextureQuality; }
+	void SetTerrainTextureQuality(int quality);
+
 	int GetTargetFPS() const { return m_targetFPS; }
 	void SetTargetFPS(int fps);
 
@@ -87,6 +93,7 @@ private:
 
 	glm::ivec4 m_savedDimensions;
 	bool m_useMaxExtents = true;
+	int m_terrainTextureQuality = 2;
 	int m_targetFPS = 60;
 
 	MapList m_loadedMaps;

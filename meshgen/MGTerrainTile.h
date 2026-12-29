@@ -48,8 +48,6 @@ struct TerrainTileVertex
 class MGTerrainTile
 {
 public:
-	static constexpr int TextureSize = 32;
-
 	MGTerrainTile(eqg::TerrainSystem* terrainSystem, eqg::TerrainTile* tile);
 
 	uint32_t GetVertexOffset() const { return m_vertexOffset; }
@@ -71,7 +69,7 @@ private:
 	eqg::TerrainTile* m_tile = nullptr;
 
 	friend class TerrainBuffers;
-	void BuildVertices(TerrainTileVertex* vertices);
+	void BuildVertices(TerrainTileVertex* vertices, uint32_t textureSize);
 	glm::vec3 m_boundsMin, m_boundsMax;
 	void AppendIndices(std::vector<uint16_t>& indices) const;
 	uint32_t m_vertexOffset = 0;
@@ -90,7 +88,7 @@ public:
 	TerrainBuffers& operator=(const TerrainBuffers&) = delete;
 	~TerrainBuffers();
 
-	bool Build(const std::vector<MGTerrainTilePtr>& tiles);
+	bool Build(const std::vector<MGTerrainTilePtr>& tiles, uint32_t size);
 
 	struct Page
 	{
@@ -101,14 +99,14 @@ public:
 	bgfx::VertexBufferHandle vertices = BGFX_INVALID_HANDLE;
 	bgfx::IndexBufferHandle indices = BGFX_INVALID_HANDLE;
 	uint32_t tileCount = 0, verticesPerTile = 0, indexCount = 0;
-	uint32_t layerCount = 0, columns = 0, rows = 0;
+	uint32_t layerCount = 0, columns = 0, rows = 0, textureSize = 0;
 };
 
 // Builds the ecosystem color and detail-mask textures for every tile of EQG terrain.
 void GenerateTerrainTileLayers(
 	eqg::ResourceManager* resourceMgr,
 	eqg::TerrainSystem* terrainSystem,
-	const std::vector<MGTerrainTilePtr>& tiles);
+	const std::vector<MGTerrainTilePtr>& tiles, int textureSize);
 
 // Terrain-space vertex normal from the height field, continuing across tile borders.
 glm::vec3 GetTerrainVertexNormal(

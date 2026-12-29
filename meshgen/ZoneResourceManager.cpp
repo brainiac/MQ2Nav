@@ -85,6 +85,7 @@ ZoneResourceManager::ZoneResourceManager(const std::string& zoneShortName,
 	, m_eqPath(everquest_path)
 	, m_meshPath(mesh_path)
 	, m_scene(scene)
+	, m_terrainTextureSize(8 << g_config.GetTerrainTextureQuality())
 {
 	m_globalResourceMgr = std::make_unique<MGResourceManager>(m_eqPath, nullptr, this, true);
 	m_resourceMgr = std::make_unique<MGResourceManager>(m_eqPath, m_globalResourceMgr.get(), this, false);
@@ -152,7 +153,7 @@ const TerrainBuffers* ZoneResourceManager::PrepareTerrainBuffers()
 	if (!m_terrainBuffers && !m_terrainBuildFailed && !m_terrainTiles.empty())
 	{
 		auto buffers = std::make_unique<TerrainBuffers>();
-		if (!buffers->Build(m_terrainTiles))
+		if (!buffers->Build(m_terrainTiles, m_terrainTextureSize))
 		{
 			m_terrainBuildFailed = true;
 			SPDLOG_ERROR("{}: failed to build terrain buffers for {} tiles", m_zoneName, m_terrainTiles.size());
@@ -236,7 +237,7 @@ bool ZoneResourceManager::BuildScene(Scene& scene)
 		}
 		SPDLOG_DEBUG("Created {} terrain tile entities", m_terrainTiles.size());
 
-		GenerateTerrainTileLayers(m_resourceMgr.get(), terrainSystem.get(), m_terrainTiles);
+		GenerateTerrainTileLayers(m_resourceMgr.get(), terrainSystem.get(), m_terrainTiles, m_terrainTextureSize);
 
 		// Create invisible wall entities
 		for (const auto& wall : terrainSystem->GetInvisWalls())

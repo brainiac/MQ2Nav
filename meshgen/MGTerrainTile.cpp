@@ -124,14 +124,14 @@ bool MGTerrainTile::IntersectsFrustum(const std::array<glm::vec4, 6>& planes) co
 	return true;
 }
 
-void MGTerrainTile::BuildVertices(TerrainTileVertex* vertices)
+void MGTerrainTile::BuildVertices(TerrainTileVertex* vertices, uint32_t textureSize)
 {
 	const int quadsPerTile = static_cast<int>(m_terrainSystem->GetQuadsPerTile());
 	const int vertsPerTile = quadsPerTile + 1;
 	const float unitsPerVertex = m_terrainSystem->GetUnitsPerVertex();
 
 	// Shared vertex grid. Render space is Y-up: (eqY, height, eqX).
-	const float halfTexel = 0.5f / TextureSize;
+	const float halfTexel = 0.5f / textureSize;
 	const glm::vec3& tilePos = m_tile->m_tilePos;
 
 	for (int y = 0; y < vertsPerTile; ++y)
@@ -179,8 +179,11 @@ void MGTerrainTile::AppendIndices(std::vector<uint16_t>& indices) const
 	}
 }
 
-bool TerrainBuffers::Build(const std::vector<MGTerrainTilePtr>& tiles)
+bool TerrainBuffers::Build(const std::vector<MGTerrainTilePtr>& tiles, uint32_t size)
 {
+	assert(size == 8 || size == 16 || size == 32 || size == 64);
+	textureSize = size;
+
 	if (tiles.empty())
 		return true;
 
@@ -193,7 +196,6 @@ bool TerrainBuffers::Build(const std::vector<MGTerrainTilePtr>& tiles)
 	if (vertexBytes > UINT32_MAX)
 		return false;
 
-	constexpr uint32_t size = MGTerrainTile::TextureSize;
 	std::vector<MGTerrainTileLayer*> layers;
 	std::vector<uint16_t> grid;
 	uint32_t fullGrid = UINT32_MAX;
@@ -248,7 +250,7 @@ bool TerrainBuffers::Build(const std::vector<MGTerrainTilePtr>& tiles)
 	for (const auto& tile : tiles)
 	{
 		if (tile->m_indexCount)
-			tile->BuildVertices(reinterpret_cast<TerrainTileVertex*>(data->data) + tile->m_vertexOffset);
+			tile->BuildVertices(reinterpret_cast<TerrainTileVertex*>(data->data) + tile->m_vertexOffset, size);
 	}
 
 	vertices = bgfx::createVertexBuffer(data, TerrainTileVertex::GetLayout());
@@ -313,9 +315,6 @@ bool TerrainBuffers::Build(const std::vector<MGTerrainTilePtr>& tiles)
 //============================================================================
 // Tile texture generation
 
-static constexpr int TerrainTexSize = MGTerrainTile::TextureSize;
-static constexpr int TerrainTexelCount = TerrainTexSize * TerrainTexSize;
-
 struct TerrainEcosystemDetails
 {
 	std::array<int, 3> layerIndex{ -1, -1, -1 };
@@ -334,17 +333,19 @@ struct TerrainEcosystemWork
 
 struct TerrainTextureContext
 {
+	const int size;
+	const int texelCount = size * size;
 	eqg::TerrainSystem* terrain = nullptr;
 	eqg::ResourceManager* resourceMgr = nullptr;
 
-	// Decoded maps, box-filtered to TerrainTexSize RGBA8. Empty = missing.
+	// RGBA8 maps filtered to the zone's tile resolution. Empty = missing.
 	std::unordered_map<std::string, std::vector<uint8_t>> maps;
 	std::unordered_map<const eqg::TerrainTile*, std::vector<TerrainEcosystemWork>> work;
 	std::unordered_map<const eqg::TerrainEcosystem*, TerrainEcosystemDetails> details;
 
 	// Scratch for the tile currently being processed.
-	std::array<float, TerrainTexelCount> height{};
-	std::array<float, TerrainTexelCount> slope{};
+	std::vector<float> height = std::vector<float>(texelCount);
+	std::vector<float> slope = std::vector<float>(texelCount);
 };
 
 static std::string ToLower(std::string_view str)
@@ -354,7 +355,7 @@ static std::string ToLower(std::string_view str)
 	return result;
 }
 
-static std::vector<uint8_t> DecodeTerrainMap(eqg::Archive* archive, const std::string& name)
+static std::vector<uint8_t> DecodeTerrainMap(eqg::Archive* archive, const std::string& name, int TerrainTexSize)
 {
 	std::vector<char> buffer;
 	if (!archive->Get(name, buffer))
@@ -385,7 +386,7 @@ static std::vector<uint8_t> DecodeTerrainMap(eqg::Archive* archive, const std::s
 	const int width = static_cast<int>(image->m_width);
 	const int height = static_cast<int>(image->m_height);
 
-	std::vector<uint8_t> result(TerrainTexelCount * 4);
+	std::vector<uint8_t> result(TerrainTexSize * TerrainTexSize * 4);
 	for (int oy = 0; oy < TerrainTexSize; ++oy)
 	{
 		int y0 = oy * height / TerrainTexSize, y1 = std::max(y0 + 1, (oy + 1) * height / TerrainTexSize);
@@ -441,7 +442,7 @@ static const uint8_t* GetTerrainMap(TerrainTextureContext& ctx, std::string_view
 
 	auto [iter, inserted] = ctx.maps.try_emplace(key);
 	if (inserted)
-		iter->second = DecodeTerrainMap(ctx.terrain->GetArchive(), key);
+		iter->second = DecodeTerrainMap(ctx.terrain->GetArchive(), key, ctx.size);
 
 	return iter->second.empty() ? nullptr : iter->second.data();
 }
@@ -461,6 +462,7 @@ static int EdgeBlend(uint8_t blendValue, float alpha, int softness)
 static void BuildHeightAndSlope(TerrainTextureContext& ctx, const eqg::TerrainTile* tile)
 {
 	const int vertsPerTile = static_cast<int>(ctx.terrain->GetQuadsPerTile()) + 1;
+	const int TerrainTexSize = ctx.size;
 	const float vertsPerPixel = (vertsPerTile - 1) / static_cast<float>(TerrainTexSize - 1);
 
 	for (int py = 0; py < TerrainTexSize; ++py)
@@ -491,6 +493,7 @@ static void BuildHeightAndSlope(TerrainTextureContext& ctx, const eqg::TerrainTi
 static void BuildLayerMasks(TerrainTextureContext& ctx, TerrainEcosystemWork& eco)
 {
 	const auto& layers = eco.ecosystem->layers;
+	const int TerrainTexelCount = ctx.texelCount;
 	eco.layerMasks.assign(layers.size(), std::vector<uint8_t>(TerrainTexelCount, 0));
 
 	std::vector<uint8_t>& total = eco.layerMasks[0];
@@ -545,6 +548,7 @@ static void BuildLayerMasks(TerrainTextureContext& ctx, TerrainEcosystemWork& ec
 static void BuildColor(TerrainTextureContext& ctx, TerrainEcosystemWork& eco)
 {
 	const auto& layers = eco.ecosystem->layers;
+	const int TerrainTexelCount = ctx.texelCount;
 	eco.color.assign(TerrainTexelCount * 4, 255);
 
 	const uint8_t* baseCover = GetTerrainMap(ctx, layers[0].coverMap);
@@ -586,6 +590,8 @@ static void BuildCoverage(TerrainTextureContext& ctx, const eqg::TerrainTile* ti
 	if (work.empty())
 		return;
 
+	const int TerrainTexSize = ctx.size;
+	const int TerrainTexelCount = ctx.texelCount;
 	std::vector<uint8_t> total(TerrainTexelCount, 0);
 	const bool fixedScale = ctx.terrain->GetParams().version > 1;
 
@@ -599,6 +605,7 @@ static void BuildCoverage(TerrainTextureContext& ctx, const eqg::TerrainTile* ti
 
 		if (tileEco.maskSize > 0)
 		{
+			const int last = static_cast<int>(tileEco.maskSize) - 1;
 			const float scale = fixedScale
 				? (tileEco.maskSize - 1) / static_cast<float>(TerrainTexSize - 1)
 				: tileEco.maskSize / static_cast<float>(TerrainTexSize);
@@ -612,7 +619,8 @@ static void BuildCoverage(TerrainTextureContext& ctx, const eqg::TerrainTile* ti
 					for (int x = 0; x < TerrainTexSize; ++x)
 					{
 						int i = x + y * TerrainTexSize;
-						int maskIndex = static_cast<int>(x * scale + 0.5f) + static_cast<int>(y * scale + 0.5f) * tileEco.maskSize;
+						int maskIndex = std::min(last, static_cast<int>(x * scale + 0.5f))
+							+ std::min(last, static_cast<int>(y * scale + 0.5f)) * tileEco.maskSize;
 						uint8_t maskValue = tileEco.mask[maskIndex];
 						float alpha = maskValue * eco.layerMasks[l][i] / 65535.0f;
 
@@ -698,6 +706,8 @@ static const TerrainEcosystemWork* FindNeighborEcosystem(const TerrainTextureCon
 static std::vector<uint8_t> BuildDetailMask(const TerrainTextureContext& ctx, const eqg::TerrainTile* tile,
 	const TerrainEcosystemWork& eco, const TerrainEcosystemDetails& details)
 {
+	const int TerrainTexSize = ctx.size;
+	const int TerrainTexelCount = ctx.texelCount;
 	std::vector<uint8_t> result(TerrainTexelCount * 4, 0);
 
 	for (int i = 0; i < TerrainTexelCount; ++i)
@@ -741,11 +751,11 @@ static std::vector<uint8_t> BuildDetailMask(const TerrainTextureContext& ctx, co
 }
 
 void GenerateTerrainTileLayers(eqg::ResourceManager* resourceMgr, eqg::TerrainSystem* terrainSystem,
-	const std::vector<MGTerrainTilePtr>& tiles)
+	const std::vector<MGTerrainTilePtr>& tiles, int textureSize)
 {
 	eqg::ScopedUseResourceManager useResourceMgr(resourceMgr);
 
-	TerrainTextureContext ctx;
+	TerrainTextureContext ctx{ textureSize };
 	ctx.terrain = terrainSystem;
 	ctx.resourceMgr = resourceMgr;
 

@@ -902,59 +902,61 @@ void Editor::UI_DrawSettingsDialog()
 		m_showSettingsDialog = false;
 	}
 
+	ImGui::SetNextWindowSize(ImVec2(560, 0), ImGuiCond_Always);
 	if (ImGui::BeginPopupModal("Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
 	{
-		ImGui::Text("EQ Path");
-		ImGui::PushItemWidth(400);
-		ImGui::PushStyleColor(ImGuiCol_Text, (ImVec4)ImColor(244, 250, 125));
-		ImGui::InputText("##EQPath", (char*)g_config.GetEverquestPath().c_str(),
-			g_config.GetEverquestPath().length(), ImGuiInputTextFlags_ReadOnly);
-		ImGui::PopStyleColor(1);
-		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		ImGui::PushItemWidth(125);
-		if (ImGui::Button("Change##EverquestPath", ImVec2(120, 0)))
-			g_config.SelectEverquestPath();
-		ImGui::PopItemWidth();
-
-		ImGui::Text("Navmesh Path (Path to MacroQuest root directory)");
-		ImGui::PushItemWidth(400);
-		ImGui::PushStyleColor(ImGuiCol_Text, (ImVec4)ImColor(244, 250, 125));
-		ImGui::InputText("##NavmeshPath", (char*)g_config.GetMacroQuestPath().c_str(), g_config.GetMacroQuestPath().length(), ImGuiInputTextFlags_ReadOnly);
-		ImGui::PopStyleColor(1);
-		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		ImGui::PushItemWidth(125);
-		if (ImGui::Button("Change##OutputPath", ImVec2(120, 0)))
+		if (ImGui::BeginTabBar("SettingsTabs"))
 		{
-			g_config.SelectMacroQuestPath();
-		}
-		ImGui::PopItemWidth();
+			if (ImGui::BeginTabItem("General"))
+			{
+				auto pathRow = [](const char* label, std::string path)
+				{
+					ImGui::PushID(label);
+					ImGui::TextUnformatted(label);
+					ImGui::SetNextItemWidth(-120 - ImGui::GetStyle().ItemSpacing.x);
+					ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(244, 250, 125, 255));
+					ImGui::InputText("##Path", path.data(), path.size() + 1, ImGuiInputTextFlags_ReadOnly);
+					ImGui::PopStyleColor();
+					ImGui::SameLine();
+					bool change = ImGui::Button("Change", ImVec2(120, 0));
+					ImGui::PopID();
+					return change;
+				};
 
-		bool useExtents = g_config.GetUseMaxExtents();
-		if (ImGui::Checkbox("Apply max extents to zones with far away geometry", &useExtents))
-			g_config.SetUseMaxExtents(useExtents);
-		if (ImGui::IsItemHovered())
-		{
-			ImGui::BeginTooltip();
-			ImGui::Text("Some zones have geometry that is really far away, either\n"
-				"horizontally or vertically. Some zones can be configured to strip\n"
-				"out this far away geometry in code. See NavMeshData.cpp to add your\n"
-				"own. Disable this feature if it is causing issues with mesh generation.\n\n"
-				"The zone will need to be reloaded to apply this change");
-			ImGui::EndTooltip();
-		}
+				if (pathRow("EverQuest path", g_config.GetEverquestPath()))
+					g_config.SelectEverquestPath();
+				if (pathRow("Navmesh path (MacroQuest root directory)", g_config.GetMacroQuestPath()))
+					g_config.SelectMacroQuestPath();
 
-		ImGui::Separator();
+				bool useExtents = g_config.GetUseMaxExtents();
+				if (ImGui::Checkbox("Apply max extents to zones with far away geometry", &useExtents))
+					g_config.SetUseMaxExtents(useExtents);
+				ImGui::SetItemTooltip("Exclude distant geometry using zone bounds defined in NavMeshData.cpp.\n"
+					"Disable if mesh generation misses geometry. Reload the zone to apply.");
+				ImGui::EndTabItem();
+			}
 
-		int targetFPS = g_config.GetTargetFPS();
-		if (ImGui::SliderInt("Target FPS (0 = unlimited)", &targetFPS, 0, 240))
-			g_config.SetTargetFPS(targetFPS);
-		if (ImGui::IsItemHovered())
-		{
-			ImGui::BeginTooltip();
-			ImGui::Text("Limit the editor to this many frames per second.\nSet to 0 to run uncapped.");
-			ImGui::EndTooltip();
+			if (ImGui::BeginTabItem("Graphics"))
+			{
+				ImGui::PushItemWidth(240);
+
+				int targetFPS = g_config.GetTargetFPS();
+				if (ImGui::SliderInt("FPS limit (0 = unlimited)", &targetFPS, 0, 240))
+					g_config.SetTargetFPS(targetFPS);
+				ImGui::SetItemTooltip("Set to 0 to run uncapped.");
+
+				static constexpr const char* const qualities[] = { "Minimum (8x8)", "Low (16x16)", "Normal (32x32)", "High (64x64)" };
+			
+				int quality = g_config.GetTerrainTextureQuality();
+				if (ImGui::Combo("Terrain texture quality", &quality, qualities, IM_ARRAYSIZE(qualities)))
+					g_config.SetTerrainTextureQuality(quality);
+
+				ImGui::PopItemWidth();
+				ImGui::TextDisabled("Reload the zone to apply terrain texture quality.");
+				ImGui::EndTabItem();
+			}
+
+			ImGui::EndTabBar();
 		}
 
 		ImGui::Separator();

@@ -35,7 +35,8 @@ void ResourceStatsPanel::OnImGuiRender(bool* p_open)
 				if (!terrain->pages.empty())
 				{
 					const auto slots = terrain->columns * terrain->rows * terrain->pages.size();
-					constexpr uint32_t size = MGTerrainTile::TextureSize;
+					const uint32_t size = terrain->textureSize;
+					ImGui::Text("Layer resolution: %u x %u", size, size);
 					ImGui::Text("%zu atlas pairs, %u x %u", terrain->pages.size(), terrain->columns * size, terrain->rows * size);
 					ImGui::Text("%.2f MiB, %.1f%% occupied", slots * size * size * 8 / 1048576.0, terrain->layerCount * 100.0 / slots);
 				}

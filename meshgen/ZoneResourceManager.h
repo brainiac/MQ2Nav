@@ -155,7 +155,7 @@ private:
 	// List of all currently known terrain areas
 	std::unordered_map<eqg::TerrainArea*, entt::entity> m_areas;
 
-	// List of terrain tiles (for EQG zones with TerrainSystem)
+	const int m_terrainTextureSize;
 	std::vector<MGTerrainTilePtr> m_terrainTiles;
 	std::unique_ptr<TerrainBuffers> m_terrainBuffers;
 	bool m_terrainBuildFailed = false;

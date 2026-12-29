@@ -396,8 +396,10 @@ void ApplicationConfig::Initialize()
 		SPDLOG_WARN("Could not find a valid MacroQuest installation directory!");
 	}
 	
-	m_useMaxExtents = mq::GetPrivateProfileBool("General", "ZoneMaxExtents", m_useMaxExtents, fullPath);
-	m_targetFPS = mq::GetPrivateProfileInt("General", "TargetFPS", 60, fullPath);
+	m_useMaxExtents = mq::GetPrivateProfileBool("General", "ZoneMaxExtents", m_useMaxExtents, m_settingsFile);
+	m_terrainTextureQuality = mq::GetPrivateProfileInt("Graphics", "TerrainTextureQuality", 2, m_settingsFile);
+	m_terrainTextureQuality = std::clamp(m_terrainTextureQuality, MinTerrainTextureQuality, MaxTerrainTextureQuality);
+	m_targetFPS = mq::GetPrivateProfileInt("General", "TargetFPS", 60, m_settingsFile);
 	m_targetFPS = std::clamp(m_targetFPS, 0, 240);
 
 	int x = mq::GetPrivateProfileInt("Window", "PosX", 0, m_settingsFile);
@@ -485,6 +487,12 @@ void ApplicationConfig::SetUseMaxExtents(bool use)
 	m_useMaxExtents = use;
 
 	mq::WritePrivateProfileBool("General", "ZoneMaxExtents", m_useMaxExtents, m_settingsFile);
+}
+
+void ApplicationConfig::SetTerrainTextureQuality(int quality)
+{
+	m_terrainTextureQuality = std::clamp(quality, MinTerrainTextureQuality, MaxTerrainTextureQuality);
+	mq::WritePrivateProfileInt("Graphics", "TerrainTextureQuality", m_terrainTextureQuality, m_settingsFile);
 }
 
 void ApplicationConfig::SetTargetFPS(int fps)
