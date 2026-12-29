@@ -24,7 +24,7 @@ public:
 	virtual bool LoadTexture() override;
 
 	virtual char* GetRawData() const override { return m_rawData.get(); }
-	size_t GetRawDataSize() const { return m_rawDataSize; }
+	size_t GetRawDataSize() const override { return m_rawDataSize; }
 	virtual void SetRawData(std::unique_ptr<char[]> rawData, size_t rawDataSize) override;
 
 private:

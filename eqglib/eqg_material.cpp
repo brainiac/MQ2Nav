@@ -577,6 +577,7 @@ void Material::InitFromEQMData(SEQMMaterial* eqm_material, SEQMFXParameter* eqm_
 						detailPalette->width = bitmap->GetWidth();
 						detailPalette->height = bitmap->GetHeight();
 						detailPalette->paletteData = bitmap->GetRawData();
+						detailPalette->paletteDataSize = bitmap->GetRawDataSize();
 						detailPalette->paletteFileName = fileName;
 					}
 					else
@@ -1147,6 +1148,7 @@ bool Material::InitFromWLDData(
 				m_detailPalette->width = bitmap->GetWidth();
 				m_detailPalette->height = bitmap->GetHeight();
 				m_detailPalette->paletteData = bitmap->GetRawData();
+				m_detailPalette->paletteDataSize = bitmap->GetRawDataSize();
 
 				uint32_t numDetail = (uint32_t)pParsedBMPalette->bitmaps.size();
 				m_detailPalette->numDetails = numDetail - 2;

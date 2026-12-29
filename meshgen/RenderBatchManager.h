@@ -35,6 +35,10 @@ struct MaterialBatch
 
 	bool isAlphaBlend = false;
 	bool isTint = false;
+
+	bool isDetailPass = false;
+	glm::vec3 boundsMin{ 0.0f };
+	glm::vec3 boundsMax{ 0.0f };
 };
 
 // Vertex format for static mesh rendering
@@ -89,6 +93,7 @@ private:
 
 	// terrain
 	bgfx::ProgramHandle m_regionTerrainProgram = BGFX_INVALID_HANDLE;
+	bgfx::ProgramHandle m_detailPaletteProgram = BGFX_INVALID_HANDLE;
 	bgfx::ProgramHandle m_terrainProgram = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_texDetailMaskSampler = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_texDetailSamplers[3] = { BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE };

@@ -69,6 +69,9 @@
     <Filter Include="Shaders\regionterrain">
       <UniqueIdentifier>{8d2e4f6a-1b3c-4d5e-8f9a-2b4c6d8e0f1a}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Shaders\detailpalette">
+      <UniqueIdentifier>{3c5e7a9b-2d4f-4a6b-9c1d-4e6f8a0b2c3d}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Shaders\points">
       <UniqueIdentifier>{e1ae9ac4-1580-4e15-96c5-0eaf7db7dbf1}</UniqueIdentifier>
     </Filter>
@@ -487,6 +490,12 @@
     <ClInclude Include="shaders\regionterrain\vs_regionterrain.bin.h">
       <Filter>Shaders\regionterrain</Filter>
     </ClInclude>
+    <ClInclude Include="shaders\detailpalette\fs_detailpalette.bin.h">
+      <Filter>Shaders\detailpalette</Filter>
+    </ClInclude>
+    <ClInclude Include="shaders\detailpalette\vs_detailpalette.bin.h">
+      <Filter>Shaders\detailpalette</Filter>
+    </ClInclude>
     <ClInclude Include="shaders\staticmesh\fs_staticmesh.bin.h">
       <Filter>Shaders\staticmesh</Filter>
     </ClInclude>
@@ -635,6 +644,15 @@
     </None>
     <None Include="shaders\regionterrain\varying.def.sc">
       <Filter>Shaders\regionterrain</Filter>
+    </None>
+    <None Include="shaders\detailpalette\fs_detailpalette.sc">
+      <Filter>Shaders\detailpalette</Filter>
+    </None>
+    <None Include="shaders\detailpalette\vs_detailpalette.sc">
+      <Filter>Shaders\detailpalette</Filter>
+    </None>
+    <None Include="shaders\detailpalette\varying.def.sc">
+      <Filter>Shaders\detailpalette</Filter>
     </None>
     <None Include="shaders\imgui\varying.def.sc">
       <Filter>Shaders\imgui</Filter>

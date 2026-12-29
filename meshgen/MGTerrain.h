@@ -27,6 +27,11 @@ public:
 	const std::vector<MaterialBatch>& GetMaterialBatches() const { return m_materialBatches; }
 
 private:
+	void AppendDetailPaletteBatches(
+		std::vector<StaticMeshVertex>& vertices,
+		std::vector<uint32_t>& indices,
+		std::vector<MaterialBatch>& batches) const;
+
 	bgfx::VertexBufferHandle m_vertexBuffer = BGFX_INVALID_HANDLE;
 	bgfx::IndexBufferHandle m_indexBuffer = BGFX_INVALID_HANDLE;
 	uint32_t m_indexCount = 0;

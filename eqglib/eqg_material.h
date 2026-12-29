@@ -156,6 +156,7 @@ public:
 	bool Init(std::string_view fileName, Archive* archive, bool cubeMap, bool rawData);
 
 	virtual char* GetRawData() const { return nullptr; }
+	virtual size_t GetRawDataSize() const { return 0; }
 	virtual void SetRawData(std::unique_ptr<char[]> rawData, size_t rawDatasize)
 	{
 		if (!m_storeRawData)
@@ -189,7 +190,7 @@ struct STexture
 	uint32_t                 flags = 0;
 
 	// This is what actually gets drawn as a texture
-	std::shared_ptr<Bitmap> textures[8];
+	std::shared_ptr<Bitmap> textures[16];
 };
 
 struct STextureSet
@@ -377,6 +378,7 @@ struct DetailPaletteInfo
 	int width = 0;
 	int height = 0;
 	char* paletteData = nullptr;
+	size_t paletteDataSize = 0;
 	DetailInfo detailInfo[16] = {};
 	uint32_t numDetails = 0;
 
@@ -453,6 +455,7 @@ public:
 	const std::string& GetTagStr() const { return m_tag; }
 
 	EMaterialType GetType() const { return m_type; }
+	const DetailPaletteInfo* GetDetailPalette() const { return m_detailPalette.get(); }
 	const std::vector<SFXParameter>& GetEffectParams() const { return m_effectParams; }
 
 	bool RequiresUpdate() const

@@ -117,6 +117,7 @@ RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
 
 	m_terrainProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::Terrain);
 	m_regionTerrainProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::RegionTerrain);
+	m_detailPaletteProgram = g_resourceMgr->GetProgramHandle(ShaderProgram::DetailPalette);
 	m_texDetailMaskSampler = bgfx::createUniform("s_texDetailMask", bgfx::UniformType::Sampler);
 	m_texDetailSamplers[0] = bgfx::createUniform("s_texDetail0", bgfx::UniformType::Sampler);
 	m_texDetailSamplers[1] = bgfx::createUniform("s_texDetail1", bgfx::UniformType::Sampler);
@@ -235,6 +236,22 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	if (isInvisible && !m_renderManager->GetDrawInvisibleWalls())
 		return;
 
+	// Detail palette passes fade with the camera's horizontal manhattan distance to the batch bounds,
+	// reaching zero at 600 units and never exceeding 160/255.
+	float detailAlpha = 1.0f;
+	if (batch.isDetailPass)
+	{
+		glm::vec3 boundsMin = glm::vec3(worldMtx * glm::vec4(batch.boundsMin, 1.0f));
+		glm::vec3 boundsMax = glm::vec3(worldMtx * glm::vec4(batch.boundsMax, 1.0f));
+		glm::vec3 camera = g_render->GetCameraPosition();
+
+		float dx = std::max({ 0.0f, boundsMin.x - camera.x, camera.x - boundsMax.x });
+		float dz = std::max({ 0.0f, boundsMin.z - camera.z, camera.z - boundsMax.z });
+		detailAlpha = std::min(1.0f - (dx + dz) / 600.0f, 160.0f / 255.0f);
+		if (detailAlpha <= 0.0f)
+			return;
+	}
+
 	bgfx::Encoder* encoder = bgfx::begin();
 	encoder->setTransform(glm::value_ptr(worldMtx));
 
@@ -321,7 +338,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		// Invisible surfaces are untextured - without vertex colors they would shade to flat white.
 		!unlit && useVertexColors ? 1.0f : 0.0f,  // 1.0 = modulate by vertex color, 0.0 = modulate by 1.0f
 		// Invisible (RM_FILL_TRANSPARENT) surfaces have no real alpha - show them as a translucent overlay.
-		isTransparent ? m_renderManager->GetInvisibleWallAlpha() : batch.material ? static_cast<float>(batch.material->m_alpha) / 255.0f : 1.0f,
+		isTransparent ? m_renderManager->GetInvisibleWallAlpha() : batch.isDetailPass ? detailAlpha : batch.material ? static_cast<float>(batch.material->m_alpha) / 255.0f : 1.0f,
 		!unlit && useVertexTints && batch.isTint ? 1.0f : 0.0f,
 		unlit || m_activePointLights.posRadius[0].w < 0.001f ? 0 : 1.0f
 	);
@@ -376,6 +393,15 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 			state |= BGFX_STATE_ALPHA_REF(0xc0);
 		else
 			state |= BGFX_STATE_ALPHA_REF(0x10);
+	}
+
+	if (batch.isDetailPass)
+	{
+		// Blended over the base terrain on the same geometry; per-vertex weight comes from the vertex alpha.
+		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA
+			| BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW);
+		encoder->submit(View_Default, m_detailPaletteProgram);
+		return;
 	}
 
 	if (isTransparent)

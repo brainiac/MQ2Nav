@@ -20,6 +20,7 @@ enum class ShaderProgram
 	Billboard,
 	Terrain,
 	RegionTerrain,
+	DetailPalette,
 
 	Count,
 };

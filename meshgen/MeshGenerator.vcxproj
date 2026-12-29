@@ -116,6 +116,12 @@
     <ClInclude Include="shaders\regionterrain\vs_regionterrain.bin.h">
       <DependentUpon>shaders\regionterrain\vs_regionterrain.sc</DependentUpon>
     </ClInclude>
+    <ClInclude Include="shaders\detailpalette\fs_detailpalette.bin.h">
+      <DependentUpon>shaders\detailpalette\fs_detailpalette.sc</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="shaders\detailpalette\vs_detailpalette.bin.h">
+      <DependentUpon>shaders\detailpalette\vs_detailpalette.sc</DependentUpon>
+    </ClInclude>
     <ClInclude Include="shaders\lines\fs_lines.bin.h">
       <DependentUpon>shaders\lines\fs_lines.sc</DependentUpon>
     </ClInclude>
@@ -262,6 +268,9 @@
     <None Include="shaders\regionterrain\fs_regionterrain.sc" />
     <None Include="shaders\regionterrain\varying.def.sc" />
     <None Include="shaders\regionterrain\vs_regionterrain.sc" />
+    <None Include="shaders\detailpalette\fs_detailpalette.sc" />
+    <None Include="shaders\detailpalette\varying.def.sc" />
+    <None Include="shaders\detailpalette\vs_detailpalette.sc" />
     <None Include="shaders\imgui\varying.def.sc" />
     <None Include="shaders\lines\fs_lines.sc" />
     <None Include="shaders\lines\varying.def.sc" />
