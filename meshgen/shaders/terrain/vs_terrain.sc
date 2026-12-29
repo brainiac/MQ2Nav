@@ -11,7 +11,7 @@ void main()
 	vec3 worldPos = mul(u_model[0], vec4(a_position, 1.0)).xyz;
 	vec3 worldNormal = normalize(mul(u_normalMatrix, vec4(a_normal, 0.0)).xyz);
 
-	// a_color0 = baked lighting, a_color1 = vertex colour (applied as a 2x tint).
+	// a_color0 = baked lighting, a_color1 = vertex color (applied as a 2x tint).
 	v_color0 = vec4(CalculateShading(a_color0.rgb, a_color0.a, worldNormal, worldPos), 1.0);
 	v_color1 = u_useVertexTint ? vec4(a_color1.rgb * 2.0, 1.0) : vec4_splat(1.0);
 

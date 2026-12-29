@@ -15,6 +15,7 @@
 #include <unordered_map>
 
 class MGTerrainTile;
+class TerrainBuffers;
 class Scene;
 
 using MGTerrainTilePtr = std::shared_ptr<MGTerrainTile>;
@@ -61,6 +62,8 @@ public:
 
 	bool BuildScene(Scene& scene);
 	void LogTextureUsage(const char* phase) const;
+	const TerrainBuffers* PrepareTerrainBuffers();
+	const TerrainBuffers* GetTerrainBuffers() const { return m_terrainBuffers.get(); }
 
 private:
 	void Clear();
@@ -154,6 +157,8 @@ private:
 
 	// List of terrain tiles (for EQG zones with TerrainSystem)
 	std::vector<MGTerrainTilePtr> m_terrainTiles;
+	std::unique_ptr<TerrainBuffers> m_terrainBuffers;
+	bool m_terrainBuildFailed = false;
 
 	glm::vec4 m_constantAmbientColor;
 };

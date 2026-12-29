@@ -11,6 +11,7 @@
 
 class ZoneRenderManager;
 class MGTerrainTile;
+class TerrainBuffers;
 struct MaterialBatch;
 
 namespace bgfx
@@ -70,7 +71,7 @@ public:
 		bgfx::VertexBufferHandle vertexBuffer, bgfx::IndexBufferHandle indexBuffer);
 
 	// Draws an EQG terrain tile: one pass per ecosystem, the first opaque and the rest alpha blended over it.
-	void RenderTerrainTile(const MGTerrainTile& tile);
+	void RenderTerrainTile(const MGTerrainTile& tile, const TerrainBuffers& buffers);
 
 	void SetActivePointLights(const ActivePointLights* lights);
 
@@ -97,6 +98,7 @@ private:
 	bgfx::ProgramHandle m_terrainProgram = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_texDetailMaskSampler = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_texDetailSamplers[3] = { BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE };
+	bgfx::UniformHandle m_uAtlasUV = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_uDetailScale = BGFX_INVALID_HANDLE;
 
 	// Point light uniforms

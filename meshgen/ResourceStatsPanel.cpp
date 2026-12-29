@@ -2,6 +2,9 @@
 #include "ResourceStatsPanel.h"
 
 #include "meshgen/MGBitmap.h"
+#include "meshgen/MGTerrainTile.h"
+#include "meshgen/ZoneProject.h"
+#include "meshgen/ZoneResourceManager.h"
 
 ResourceStatsPanel::ResourceStatsPanel()
 	: PanelWindow("Resource Stats", "ResourceStatsPanel")
@@ -18,6 +21,24 @@ void ResourceStatsPanel::OnImGuiRender(bool* p_open)
 		ImGui::SeparatorText("MeshGen bitmaps");
 		ImGui::Text("Live instances: %u", MGBitmap::GetLiveCount());
 		ImGui::Text("Owned texture handles: %u", MGBitmap::GetTextureCount());
+
+		if (auto project = m_project.lock(); project && project->IsZoneLoaded())
+		{
+			if (const auto* terrain = project->GetResourceManager()->GetTerrainBuffers(); terrain && terrain->tileCount)
+			{
+				ImGui::SeparatorText("EQG terrain");
+				ImGui::Text("%u tiles, %u layers", terrain->tileCount, terrain->layerCount);
+				ImGui::Text("1 vertex buffer: %.2f MiB", terrain->tileCount * terrain->verticesPerTile * sizeof(TerrainTileVertex) / 1048576.0);
+				ImGui::Text("1 index buffer: %.2f KiB", terrain->indexCount * sizeof(uint16_t) / 1024.0);
+				if (!terrain->pages.empty())
+				{
+					const auto slots = terrain->columns * terrain->rows * terrain->pages.size();
+					constexpr uint32_t size = MGTerrainTile::TextureSize;
+					ImGui::Text("%zu atlas pairs, %u x %u", terrain->pages.size(), terrain->columns * size, terrain->rows * size);
+					ImGui::Text("%.2f MiB, %.1f%% occupied", slots * size * size * 8 / 1048576.0, terrain->layerCount * 100.0 / slots);
+				}
+			}
+		}
 
 		ImGui::SeparatorText("bgfx totals");
 

@@ -59,7 +59,7 @@ static float SampleHeight(const eqg::TerrainSystem* terrainSystem, const eqg::Te
 		}
 		else
 		{
-			// No neighbour: mirror back into this tile.
+			// No neighbor: mirror back into this tile.
 			if (dx > 0) x = 2 * (vertsPerTile - 1) - x; else if (dx < 0) x = -x;
 			if (dy > 0) y = 2 * (vertsPerTile - 1) - y; else if (dy < 0) y = -y;
 		}
@@ -87,52 +87,29 @@ MGTerrainTile::MGTerrainTile(eqg::TerrainSystem* terrainSystem, eqg::TerrainTile
 {
 }
 
-MGTerrainTile::~MGTerrainTile()
-{
-	DestroyGPUBuffers();
-}
-
 const glm::vec3& MGTerrainTile::GetPosition() const
 {
 	return m_tile->m_tilePos;
 }
 
-void MGTerrainTile::DestroyGPUBuffers()
+TerrainBuffers::~TerrainBuffers()
 {
-	if (bgfx::isValid(m_vertexBuffer))
-	{
-		bgfx::destroy(m_vertexBuffer);
-		m_vertexBuffer = BGFX_INVALID_HANDLE;
-	}
+	if (bgfx::isValid(vertices))
+		bgfx::destroy(vertices);
+	if (bgfx::isValid(indices))
+		bgfx::destroy(indices);
 
-	if (bgfx::isValid(m_indexBuffer))
+	for (const Page& page : pages)
 	{
-		bgfx::destroy(m_indexBuffer);
-		m_indexBuffer = BGFX_INVALID_HANDLE;
+		if (bgfx::isValid(page.color))
+			bgfx::destroy(page.color);
+		if (bgfx::isValid(page.mask))
+			bgfx::destroy(page.mask);
 	}
-
-	for (MGTerrainTileLayer& layer : m_layers)
-	{
-		if (bgfx::isValid(layer.colorTexture))
-			bgfx::destroy(layer.colorTexture);
-		if (bgfx::isValid(layer.detailMaskTexture))
-			bgfx::destroy(layer.detailMaskTexture);
-		layer.colorTexture = BGFX_INVALID_HANDLE;
-		layer.detailMaskTexture = BGFX_INVALID_HANDLE;
-	}
-
-	m_indexCount = 0;
-	m_gpuBuffersBuilt = false;
 }
 
-bool MGTerrainTile::BuildGPUBuffers()
+void MGTerrainTile::BuildVertices(TerrainTileVertex* vertices) const
 {
-	if (m_gpuBuffersBuilt)
-		return true;
-
-	if (!m_terrainSystem || !m_tile)
-		return false;
-
 	const int quadsPerTile = static_cast<int>(m_terrainSystem->GetQuadsPerTile());
 	const int vertsPerTile = quadsPerTile + 1;
 	const float unitsPerVertex = m_terrainSystem->GetUnitsPerVertex();
@@ -141,7 +118,6 @@ bool MGTerrainTile::BuildGPUBuffers()
 	const float halfTexel = 0.5f / TextureSize;
 	const glm::vec3& tilePos = m_tile->m_tilePos;
 
-	std::vector<TerrainTileVertex> vertices(vertsPerTile * vertsPerTile);
 	for (int y = 0; y < vertsPerTile; ++y)
 	{
 		for (int x = 0; x < vertsPerTile; ++x)
@@ -160,9 +136,12 @@ bool MGTerrainTile::BuildGPUBuffers()
 			v.colorTint = mq::MQColor(m_tile->m_vertexColor[index]).ToABGR();
 		}
 	}
+}
 
-	std::vector<uint16_t> indices;
-	indices.reserve(quadsPerTile * quadsPerTile * 6);
+void MGTerrainTile::AppendIndices(std::vector<uint16_t>& indices) const
+{
+	const int quadsPerTile = m_terrainSystem->GetQuadsPerTile();
+	const int vertsPerTile = quadsPerTile + 1;
 
 	for (int y = 0; y < quadsPerTile; ++y)
 	{
@@ -180,30 +159,134 @@ bool MGTerrainTile::BuildGPUBuffers()
 			indices.insert(indices.end(), { i1, i3, i2, i3, i1, i4 });
 		}
 	}
+}
 
-	m_gpuBuffersBuilt = true;
+bool TerrainBuffers::Build(const std::vector<MGTerrainTilePtr>& tiles)
+{
+	if (tiles.empty())
+		return true;
 
-	if (indices.empty())
+	const uint32_t quads = tiles.front()->m_terrainSystem->GetQuadsPerTile();
+	if (!quads || quads > 255) // Indices are local to each tile's vertex range.
 		return false;
 
-	m_vertexBuffer = bgfx::createVertexBuffer(
-		bgfx::copy(vertices.data(), static_cast<uint32_t>(vertices.size() * sizeof(TerrainTileVertex))),
-		TerrainTileVertex::GetLayout());
+	verticesPerTile = (quads + 1) * (quads + 1);
+	const size_t vertexBytes = tiles.size() * verticesPerTile * sizeof(TerrainTileVertex);
+	if (vertexBytes > UINT32_MAX)
+		return false;
 
-	m_indexBuffer = bgfx::createIndexBuffer(
-		bgfx::copy(indices.data(), static_cast<uint32_t>(indices.size() * sizeof(uint16_t))));
+	constexpr uint32_t size = MGTerrainTile::TextureSize;
+	std::vector<MGTerrainTileLayer*> layers;
+	std::vector<uint16_t> grid;
+	uint32_t fullGrid = UINT32_MAX;
 
-	m_indexCount = static_cast<uint32_t>(indices.size());
-
-	const uint64_t textureFlags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
-	const uint32_t textureBytes = TextureSize * TextureSize * 4;
-
-	for (MGTerrainTileLayer& layer : m_layers)
+	for (const auto& tile : tiles)
 	{
-		layer.colorTexture = bgfx::createTexture2D(TextureSize, TextureSize, false, 1, bgfx::TextureFormat::RGBA8,
-			textureFlags, bgfx::copy(layer.colorData.data(), textureBytes));
-		layer.detailMaskTexture = bgfx::createTexture2D(TextureSize, TextureSize, false, 1, bgfx::TextureFormat::RGBA8,
-			textureFlags, bgfx::copy(layer.detailMaskData.data(), textureBytes));
+		const auto& flags = tile->m_tile->m_quadFlags;
+		if (flags.size() < quads * quads)
+			return false;
+
+		const bool complete = std::none_of(flags.begin(), flags.end(), [](uint8_t flag) { return flag & 1; });
+		if (complete && fullGrid != UINT32_MAX)
+		{
+			tile->m_indexOffset = fullGrid;
+			tile->m_indexCount = quads * quads * 6;
+		}
+		else
+		{
+			tile->m_indexOffset = static_cast<uint32_t>(grid.size());
+			tile->AppendIndices(grid);
+			tile->m_indexCount = static_cast<uint32_t>(grid.size()) - tile->m_indexOffset;
+			if (complete)
+				fullGrid = tile->m_indexOffset;
+		}
+
+		if (!tile->m_indexCount)
+			continue;
+
+		tile->m_vertexOffset = tileCount++ * verticesPerTile;
+
+		for (auto& layer : tile->m_layers)
+		{
+			if (layer.colorData.size() != size * size * 4 || layer.detailMaskData.size() != size * size * 4)
+				return false;
+
+			layers.push_back(&layer);
+		}
+	}
+
+	if (grid.empty())
+		return true;
+
+	indexCount = static_cast<uint32_t>(grid.size());
+	indices = bgfx::createIndexBuffer(bgfx::copy(grid.data(), indexCount * sizeof(uint16_t)));
+
+	if (!bgfx::isValid(indices))
+		return false;
+
+	assert(TerrainTileVertex::GetLayout().getStride() == sizeof(TerrainTileVertex));
+	const auto* data = bgfx::alloc(tileCount * verticesPerTile * sizeof(TerrainTileVertex));
+
+	for (const auto& tile : tiles)
+	{
+		if (tile->m_indexCount)
+			tile->BuildVertices(reinterpret_cast<TerrainTileVertex*>(data->data) + tile->m_vertexOffset);
+	}
+
+	vertices = bgfx::createVertexBuffer(data, TerrainTileVertex::GetLayout());
+	if (!bgfx::isValid(vertices))
+		return false;
+
+	if (layers.empty())
+		return true;
+
+	// Paired pages share a transform. The vertex UVs already stop at texel centers.
+	const uint32_t side = std::min(4096u, bgfx::getCaps()->limits.maxTextureSize) / size;
+	if (!side || layers.size() > UINT32_MAX)
+		return false;
+
+	layerCount = static_cast<uint32_t>(layers.size());
+	columns = std::min(side, layerCount);
+	rows = std::min(side, 1 + (layerCount - 1) / columns);
+
+	const uint32_t capacity = columns * rows;
+	const uint16_t width = static_cast<uint16_t>(columns * size);
+	const uint16_t height = static_cast<uint16_t>(rows * size);
+	const uint32_t bytes = width * height * 4;
+	const glm::vec2 scale = 1.0f / glm::vec2(columns, rows);
+	constexpr uint64_t flags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+
+	for (size_t first = 0; first < layers.size(); first += capacity)
+	{
+		const auto* color = bgfx::alloc(bytes);
+		const auto* mask = bgfx::alloc(bytes);
+		memset(color->data, 0, bytes);
+		memset(mask->data, 0, bytes);
+
+		for (uint32_t i = 0; i < capacity && first + i < layers.size(); ++i)
+		{
+			auto& layer = *layers[first + i];
+
+			const uint32_t x = i % columns, y = i / columns;
+			layer.page = static_cast<uint32_t>(pages.size());
+			layer.atlasUV = glm::vec4(scale, glm::vec2(x, y) * scale);
+
+			for (uint32_t row = 0; row < size; ++row)
+			{
+				const uint32_t offset = ((y * size + row) * width + x * size) * 4;
+				assert(offset + size * 4 <= bytes);
+
+				memcpy(color->data + offset, layer.colorData.data() + row * size * 4, size * 4);
+				memcpy(mask->data + offset, layer.detailMaskData.data() + row * size * 4, size * 4);
+			}
+		}
+
+		Page& page = pages.emplace_back();
+		page.color = bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::RGBA8, flags, color);
+		page.mask = bgfx::createTexture2D(width, height, false, 1, bgfx::TextureFormat::RGBA8, flags, mask);
+
+		if (!bgfx::isValid(page.color) || !bgfx::isValid(page.mask))
+			return false;
 	}
 
 	return true;
@@ -215,7 +298,6 @@ bool MGTerrainTile::BuildGPUBuffers()
 static constexpr int TerrainTexSize = MGTerrainTile::TextureSize;
 static constexpr int TerrainTexelCount = TerrainTexSize * TerrainTexSize;
 
-// Detail textures of an ecosystem: only layers whose detail map loads get a detail-mask channel.
 struct TerrainEcosystemDetails
 {
 	std::array<int, 3> layerIndex{ -1, -1, -1 };
@@ -285,13 +367,21 @@ static std::vector<uint8_t> DecodeTerrainMap(eqg::Archive* archive, const std::s
 
 			uint32_t sum[4] = {};
 			for (int sy = y0; sy < y1; ++sy)
+			{
 				for (int sx = x0; sx < x1; ++sx)
+				{
 					for (int c = 0; c < 4; ++c)
+					{
 						sum[c] += src[(sx + sy * width) * 4 + c];
+					}
+				}
+			}
 
 			uint32_t count = (x1 - x0) * (y1 - y0);
 			for (int c = 0; c < 4; ++c)
+			{
 				result[(ox + oy * TerrainTexSize) * 4 + c] = static_cast<uint8_t>(sum[c] / count);
+			}
 		}
 	}
 
@@ -355,7 +445,6 @@ static void BuildHeightAndSlope(TerrainTextureContext& ctx, const eqg::TerrainTi
 	}
 }
 
-// Layers claim coverage from last to first; the base layer gets whatever is left.
 static void BuildLayerMasks(TerrainTextureContext& ctx, TerrainEcosystemWork& eco)
 {
 	const auto& layers = eco.ecosystem->layers;
@@ -374,8 +463,10 @@ static void BuildLayerMasks(TerrainTextureContext& ctx, TerrainEcosystemWork& ec
 			float alpha = 1.0f;
 
 			float height = ctx.height[i];
+
 			if (height > layer.maxHeight + layer.heightTol || height < layer.minHeight - layer.heightTol)
 				continue;
+
 			if (height > layer.maxHeight)
 				alpha *= 1 - (height - layer.maxHeight) / layer.heightTol;
 			else if (height < layer.minHeight)
@@ -384,6 +475,7 @@ static void BuildLayerMasks(TerrainTextureContext& ctx, TerrainEcosystemWork& ec
 			float slope = ctx.slope[i];
 			if (slope < layer.minSlope - layer.slopeTol || slope > layer.maxSlope + layer.slopeTol)
 				continue;
+
 			if (slope < layer.minSlope)
 				alpha *= 1 - (layer.minSlope - slope) / layer.slopeTol;
 			else if (slope > layer.maxSlope)
@@ -394,6 +486,7 @@ static void BuildLayerMasks(TerrainTextureContext& ctx, TerrainEcosystemWork& ec
 				int b = EdgeBlend(blendMap[i * 4], alpha, layer.blendSoftness);
 				if (b < 0)
 					continue;
+
 				alpha = b > 255 ? 1.0f : b / 255.0f;
 			}
 
@@ -406,7 +499,6 @@ static void BuildLayerMasks(TerrainTextureContext& ctx, TerrainEcosystemWork& ec
 		total[i] = 255 - total[i];
 }
 
-// Composite the layers' cover maps by their masks into the ecosystem colour.
 static void BuildColor(TerrainTextureContext& ctx, TerrainEcosystemWork& eco)
 {
 	const auto& layers = eco.ecosystem->layers;
@@ -446,8 +538,6 @@ static void BuildColor(TerrainTextureContext& ctx, TerrainEcosystemWork& eco)
 	}
 }
 
-// Ecosystem coverage (colour alpha) from the tile's stored masks. Later ecosystems claim first;
-// the base gets the remainder.
 static void BuildCoverage(TerrainTextureContext& ctx, const eqg::TerrainTile* tile, std::vector<TerrainEcosystemWork>& work)
 {
 	if (work.empty())
@@ -589,7 +679,7 @@ static std::vector<uint8_t> BuildDetailMask(const TerrainTextureContext& ctx, co
 				int i = x + y * TerrainTexSize;
 				int value = mask[i];
 
-				// Average shared edges with the neighbour's opposite edge (first matching edge wins).
+				// Average shared edges with the neighbor's opposite edge (first matching edge wins).
 				if (x == 0 && lngPrev)
 					value = (value + lngPrev->layerMasks[l][last + y * TerrainTexSize]) / 2;
 				else if (x == last && lngNext)
@@ -616,7 +706,7 @@ void GenerateTerrainTileLayers(eqg::ResourceManager* resourceMgr, eqg::TerrainSy
 	ctx.terrain = terrainSystem;
 	ctx.resourceMgr = resourceMgr;
 
-	// Pass 1: layer masks, colour and coverage for each tile on its own.
+	// Pass 1: layer masks, color and coverage for each tile on its own.
 	for (const MGTerrainTilePtr& mgTile : tiles)
 	{
 		eqg::TerrainTile* tile = mgTile->GetTile();
@@ -635,7 +725,7 @@ void GenerateTerrainTileLayers(eqg::ResourceManager* resourceMgr, eqg::TerrainSy
 		BuildCoverage(ctx, tile, work);
 	}
 
-	// Pass 2: detail masks, averaged with neighbouring tiles at the edges so seams match.
+	// Pass 2: detail masks, averaged with neighboring tiles at the edges so seams match.
 	for (const MGTerrainTilePtr& mgTile : tiles)
 	{
 		eqg::TerrainTile* tile = mgTile->GetTile();

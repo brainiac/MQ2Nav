@@ -13,7 +13,7 @@ void main()
 
 	v_color0 = vec4(CalculateShading(a_color0.rgb, a_color0.a, worldNormal, worldPos), 1.0);
 
-	// The vertex colour also tints the texture; 0.5 grey is neutral against the 2x coverage scale.
+	// The vertex color also tints the texture; 0.5 grey is neutral against the 2x coverage scale.
 	v_color1 = u_useVertexShading > 0.5 ? a_color0 : vec4_splat(0.5);
 
 	// The second uv set holds the two detail weights (0..1; a few stray values are clamped).

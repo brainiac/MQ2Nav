@@ -15,6 +15,8 @@
 #include "meshgen/RenderBatchManager.h"
 #include "meshgen/ResourceManager.h"
 #include "meshgen/ZoneRenderManager.h"
+#include "meshgen/ZoneProject.h"
+#include "meshgen/ZoneResourceManager.h"
 
 #include "eqglib/eqg_geometry.h"
 #include "eqglib/eqg_material.h"
@@ -236,7 +238,8 @@ void StaticMeshRenderSystem::RebuildRenderData()
 			auto& batch = m_batches[def];
 			batch.definition = def;
 			batch.transforms.push_back(worldMatrix);
-			batch.models.push_back(meshComp.model);
+			if (!batch.geometry)
+				batch.geometry = meshComp.model;
 			++meshCount;
 		}
 		SPDLOG_DEBUG("StaticMeshRenderSystem: Collected {} static mesh entities in {} batches", meshCount, m_batches.size());
@@ -380,18 +383,13 @@ void StaticMeshRenderSystem::Render()
 	}
 
 	// Render EQG terrain tiles
-	for (MGTerrainTile* tile : m_terrainTiles)
+	if (!m_terrainTiles.empty())
 	{
-		// Build GPU buffers if needed
-		if (!tile->HasGPUBuffers())
+		if (const auto* buffers = m_renderManager->GetZone()->GetResourceManager()->PrepareTerrainBuffers())
 		{
-			tile->BuildGPUBuffers();
+			for (const MGTerrainTile* tile : m_terrainTiles)
+				batchMgr->RenderTerrainTile(*tile, *buffers);
 		}
-
-		if (!tile->HasGPUBuffers())
-			continue;
-
-		batchMgr->RenderTerrainTile(*tile);
 	}
 
 	// Render static meshes
@@ -399,19 +397,16 @@ void StaticMeshRenderSystem::Render()
 	// Future: use instancing for models sharing the same definition
 	for (auto& [def, batch] : m_batches)
 	{
-		for (size_t i = 0; i < batch.models.size(); ++i)
+		// Geometry and material batches come from the shared definition, not the instance.
+		MGSimpleModel* model = batch.geometry;
+		if (!model->HasGPUBuffers() && !model->BuildGPUBuffers())
+			continue;
+		if (!bgfx::isValid(model->GetVertexBuffer()) || !bgfx::isValid(model->GetIndexBuffer()))
+			continue;
+
+		for (size_t i = 0; i < batch.transforms.size(); ++i)
 		{
-			MGSimpleModel* model = batch.models[i];
 			const glm::mat4& transform = batch.transforms[i];
-
-			// Build GPU buffers if needed
-			if (!model->HasGPUBuffers())
-			{
-				model->BuildGPUBuffers();
-			}
-
-			if (!model->HasGPUBuffers())
-				continue;
 
 			if (m_renderManager->UsePointLightShading())
 			{

@@ -122,6 +122,7 @@ RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
 	m_texDetailSamplers[0] = bgfx::createUniform("s_texDetail0", bgfx::UniformType::Sampler);
 	m_texDetailSamplers[1] = bgfx::createUniform("s_texDetail1", bgfx::UniformType::Sampler);
 	m_texDetailSamplers[2] = bgfx::createUniform("s_texDetail2", bgfx::UniformType::Sampler);
+	m_uAtlasUV = bgfx::createUniform("u_atlasUV", bgfx::UniformType::Vec4);
 	m_uDetailScale = bgfx::createUniform("u_detailScale", bgfx::UniformType::Vec4);
 
 	// Initialize vertex layouts
@@ -202,7 +203,7 @@ RenderBatchManager::~RenderBatchManager()
 		m_whiteTexture = BGFX_INVALID_HANDLE;
 	}
 
-	for (bgfx::UniformHandle* handle : { &m_texDetailMaskSampler, &m_texDetailSamplers[0], &m_texDetailSamplers[1], &m_texDetailSamplers[2], &m_uDetailScale })
+	for (bgfx::UniformHandle* handle : { &m_texDetailMaskSampler, &m_texDetailSamplers[0], &m_texDetailSamplers[1], &m_texDetailSamplers[2], &m_uDetailScale, &m_uAtlasUV })
 	{
 		if (bgfx::isValid(*handle))
 		{
@@ -431,7 +432,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	}
 }
 
-void RenderBatchManager::RenderTerrainTile(const MGTerrainTile& tile)
+void RenderBatchManager::RenderTerrainTile(const MGTerrainTile& tile, const TerrainBuffers& buffers)
 {
 	if (tile.GetIndexCount() == 0)
 		return;
@@ -470,8 +471,10 @@ void RenderBatchManager::RenderTerrainTile(const MGTerrainTile& tile)
 
 		auto valid = [this](bgfx::TextureHandle handle) { return bgfx::isValid(handle) ? handle : m_whiteTexture; };
 
-		encoder->setTexture(0, m_texColorSampler, valid(layer.colorTexture));
-		encoder->setTexture(1, m_texDetailMaskSampler, valid(layer.detailMaskTexture));
+		encoder->setUniform(m_uAtlasUV, glm::value_ptr(layer.atlasUV));
+		const auto* page = layers.empty() ? nullptr : &buffers.pages[layer.page];
+		encoder->setTexture(0, m_texColorSampler, page ? page->color : m_whiteTexture);
+		encoder->setTexture(1, m_texDetailMaskSampler, page ? page->mask : m_whiteTexture);
 		for (uint32_t d = 0; d < 3; ++d)
 		{
 			// Unused detail slots have a zero mask weight, so any texture works.
@@ -480,8 +483,8 @@ void RenderBatchManager::RenderTerrainTile(const MGTerrainTile& tile)
 			encoder->setTexture(static_cast<uint8_t>(2 + d), m_texDetailSamplers[d], valid(detail));
 		}
 
-		encoder->setVertexBuffer(0, tile.GetVertexBuffer());
-		encoder->setIndexBuffer(tile.GetIndexBuffer(), 0, tile.GetIndexCount());
+		encoder->setVertexBuffer(0, buffers.vertices, tile.GetVertexOffset(), buffers.verticesPerTile);
+		encoder->setIndexBuffer(buffers.indices, tile.GetIndexOffset(), tile.GetIndexCount());
 
 		// Same geometry each pass: later ecosystems blend over the first with LEQUAL depth.
 		uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_CULL_CW;

@@ -302,7 +302,7 @@ struct TerrainEcosystemLayer
 	float                    minSlope = 0.0f;          // degrees
 	float                    maxSlope = 90.0f;
 	float                    slopeTol = 0.0f;
-	std::string              coverMap;                 // per-tile colour, resampled to the tile texture size
+	std::string              coverMap;                 // per-tile color, resampled to the tile texture size
 	std::string              blendMap;                 // edge blend map ("default.bmp" = none)
 	int                      blendSoftness = 0;        // 0..100
 	std::string              layeringMap;              // unused: never set to a shipped map

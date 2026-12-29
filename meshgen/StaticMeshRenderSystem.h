@@ -59,9 +59,9 @@ private:
 	{
 		eqg::SimpleModelDefinition* definition = nullptr;
 		std::vector<glm::mat4> transforms;
-		std::vector<MGSimpleModel*> models;
+		MGSimpleModel* geometry = nullptr;
 
-		// Cached point light assignments per model (parallel to transforms/models)
+		// Cached point light assignments per model (parallel to transforms)
 		std::vector<ActivePointLights> lightAssignments;
 	};
 	std::unordered_map<eqg::SimpleModelDefinition*, RenderBatch> m_batches;

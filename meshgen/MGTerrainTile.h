@@ -20,17 +20,17 @@ namespace eqg
 }
 
 // One ecosystem pass over a terrain tile. The first layer of a tile is drawn opaque,
-// later ones are alpha blended over it using the colour texture's alpha.
+// later ones are alpha blended over it using the color texture's alpha.
 struct MGTerrainTileLayer
 {
-	std::vector<uint8_t> colorData;       // TextureSize^2 RGBA8: rgb = ecosystem colour, a = coverage
+	std::vector<uint8_t> colorData;       // TextureSize^2 RGBA8: rgb = ecosystem color, a = coverage
 	std::vector<uint8_t> detailMaskData;  // TextureSize^2 RGBA8: rgb = weights of detail maps 0..2
 	std::array<std::shared_ptr<eqg::Bitmap>, 3> detailMaps;
 	std::array<float, 3> detailRepeat{ 1.0f, 1.0f, 1.0f };
 	uint32_t numDetailMaps = 0;
 
-	bgfx::TextureHandle colorTexture = BGFX_INVALID_HANDLE;
-	bgfx::TextureHandle detailMaskTexture = BGFX_INVALID_HANDLE;
+	uint32_t page = 0;
+	glm::vec4 atlasUV{ 1, 1, 0, 0 }; // scale.xy, offset.zw
 };
 
 struct TerrainTileVertex
@@ -40,7 +40,7 @@ struct TerrainTileVertex
 	glm::vec2 uv;            // tile-relative, inset by half a texel of the tile textures
 	glm::vec2 detailUv;      // 0..1 across the tile, scaled by detail repeat in the shader
 	uint32_t  colorDiffuse;  // ABGR baked lighting
-	uint32_t  colorTint;     // ABGR vertex colour
+	uint32_t  colorTint;     // ABGR vertex color
 
 	static bgfx::VertexLayout& GetLayout();
 };
@@ -51,15 +51,9 @@ public:
 	static constexpr int TextureSize = 32;
 
 	MGTerrainTile(eqg::TerrainSystem* terrainSystem, eqg::TerrainTile* tile);
-	~MGTerrainTile();
 
-	bool BuildGPUBuffers();
-	void DestroyGPUBuffers();
-
-	bool HasGPUBuffers() const { return m_gpuBuffersBuilt; }
-
-	bgfx::VertexBufferHandle GetVertexBuffer() const { return m_vertexBuffer; }
-	bgfx::IndexBufferHandle GetIndexBuffer() const { return m_indexBuffer; }
+	uint32_t GetVertexOffset() const { return m_vertexOffset; }
+	uint32_t GetIndexOffset() const { return m_indexOffset; }
 	uint32_t GetIndexCount() const { return m_indexCount; }
 
 	// Get tile info
@@ -74,22 +68,46 @@ private:
 	eqg::TerrainSystem* m_terrainSystem = nullptr;
 	eqg::TerrainTile* m_tile = nullptr;
 
-	bgfx::VertexBufferHandle m_vertexBuffer = BGFX_INVALID_HANDLE;
-	bgfx::IndexBufferHandle m_indexBuffer = BGFX_INVALID_HANDLE;
+	friend class TerrainBuffers;
+	void BuildVertices(TerrainTileVertex* vertices) const;
+	void AppendIndices(std::vector<uint16_t>& indices) const;
+	uint32_t m_vertexOffset = 0;
+	uint32_t m_indexOffset = 0;
 	uint32_t m_indexCount = 0;
-	bool m_gpuBuffersBuilt = false;
 	std::vector<MGTerrainTileLayer> m_layers;
 };
 
 using MGTerrainTilePtr = std::shared_ptr<MGTerrainTile>;
 
-// Builds the ecosystem colour and detail-mask textures for every tile of EQG terrain.
+class TerrainBuffers
+{
+public:
+	TerrainBuffers() = default;
+	TerrainBuffers(const TerrainBuffers&) = delete;
+	TerrainBuffers& operator=(const TerrainBuffers&) = delete;
+	~TerrainBuffers();
+
+	bool Build(const std::vector<MGTerrainTilePtr>& tiles);
+
+	struct Page
+	{
+		bgfx::TextureHandle color = BGFX_INVALID_HANDLE;
+		bgfx::TextureHandle mask = BGFX_INVALID_HANDLE;
+	};
+	std::vector<Page> pages;
+	bgfx::VertexBufferHandle vertices = BGFX_INVALID_HANDLE;
+	bgfx::IndexBufferHandle indices = BGFX_INVALID_HANDLE;
+	uint32_t tileCount = 0, verticesPerTile = 0, indexCount = 0;
+	uint32_t layerCount = 0, columns = 0, rows = 0;
+};
+
+// Builds the ecosystem color and detail-mask textures for every tile of EQG terrain.
 void GenerateTerrainTileLayers(
 	eqg::ResourceManager* resourceMgr,
 	eqg::TerrainSystem* terrainSystem,
 	const std::vector<MGTerrainTilePtr>& tiles);
 
-// Terrain-space (EQ, Z-up) vertex normal from the height field, continuing across tile borders.
+// Terrain-space vertex normal from the height field, continuing across tile borders.
 glm::vec3 GetTerrainVertexNormal(
 	const eqg::TerrainSystem* terrainSystem,
 	const eqg::TerrainTile* tile,

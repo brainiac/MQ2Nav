@@ -147,6 +147,22 @@ bool ZoneResourceManager::Load()
 	return true;
 }
 
+const TerrainBuffers* ZoneResourceManager::PrepareTerrainBuffers()
+{
+	if (!m_terrainBuffers && !m_terrainBuildFailed && !m_terrainTiles.empty())
+	{
+		auto buffers = std::make_unique<TerrainBuffers>();
+		if (!buffers->Build(m_terrainTiles))
+		{
+			m_terrainBuildFailed = true;
+			SPDLOG_ERROR("{}: failed to build terrain buffers for {} tiles", m_zoneName, m_terrainTiles.size());
+			return nullptr;
+		}
+		m_terrainBuffers = std::move(buffers);
+	}
+	return m_terrainBuffers.get();
+}
+
 void ZoneResourceManager::LogTextureUsage(const char* phase) const
 {
 	size_t uploaded = 0, total = 0, tileTextures = 0;
@@ -157,14 +173,8 @@ void ZoneResourceManager::LogTextureUsage(const char* phase) const
 		for (const auto& [name, resource] : bitmaps)
 			uploaded += static_cast<MGBitmap*>(resource.get())->HasValidTexture();
 	}
-	for (const auto& tile : m_terrainTiles)
-	{
-		for (const auto& layer : tile->GetLayers())
-		{
-			tileTextures += bgfx::isValid(layer.colorTexture);
-			tileTextures += bgfx::isValid(layer.detailMaskTexture);
-		}
-	}
+	if (m_terrainBuffers)
+		tileTextures = m_terrainBuffers->pages.size() * 2;
 	SPDLOG_INFO("{} {}: bgfx textures {}/{}, bitmaps uploaded {}/{}, terrain tile textures {}",
 		m_zoneName, phase, bgfx::getStats()->numTextures, bgfx::getCaps()->limits.maxTextures,
 		uploaded, total, tileTextures);
@@ -212,6 +222,8 @@ bool ZoneResourceManager::BuildScene(Scene& scene)
 	// Create terrain tile entities (EQG zones with TerrainSystem)
 	if (auto terrainSystem = m_resourceMgr->GetTerrainSystem())
 	{
+		m_terrainBuffers.reset();
+		m_terrainBuildFailed = false;
 		m_terrainTiles.clear();
 		for (const auto& tile : terrainSystem->GetTiles())
 		{
