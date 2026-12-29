@@ -363,8 +363,18 @@ static std::vector<uint8_t> DecodeTerrainMap(eqg::Archive* archive, const std::s
 		return {};
 	}
 
-	bimg::ImageContainer* image = bimg::imageParse(g_allocator, buffer.data(),
-		static_cast<uint32_t>(buffer.size()), bimg::TextureFormat::RGBA8);
+	// Only the base level feeds the box filter. Don't convert the compressed mip chain.
+	auto* image = bimg::imageParse(g_allocator, buffer.data(), static_cast<uint32_t>(buffer.size()));
+	const bool wrapEdges = image && image->m_format != bimg::TextureFormat::R8;
+
+	if (image && image->m_format != bimg::TextureFormat::RGBA8)
+	{
+		auto* rgba = bimg::imageConvert(g_allocator, bimg::TextureFormat::RGBA8, *image, false);
+		bimg::imageFree(image);
+		assert(!rgba || rgba->m_numMips == 1);
+		image = rgba;
+	}
+
 	if (!image)
 	{
 		SPDLOG_WARN("Failed to decode terrain map {}", name);
@@ -404,6 +414,21 @@ static std::vector<uint8_t> DecodeTerrainMap(eqg::Archive* archive, const std::s
 	}
 
 	bimg::imageFree(image);
+
+	// Adjacent tiles sample the same endpoint on opposite sides of the map.
+	if (wrapEdges)
+	{
+		constexpr int stride = TerrainTexSize * 4;
+
+		for (int y = 0; y < TerrainTexSize - 1; ++y)
+		{
+			uint8_t* row = result.data() + y * stride;
+			memcpy(row + stride - 4, row, 4);
+		}
+
+		memcpy(result.data() + (TerrainTexSize - 1) * stride, result.data(), stride);
+	}
+
 	return result;
 }
 
