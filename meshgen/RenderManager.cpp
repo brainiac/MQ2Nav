@@ -223,11 +223,11 @@ void RenderManager::InitStatic()
 
 void RenderManager::BeginFrame(float timeDelta, const Camera& camera)
 {
-	m_viewModelProjMtx = camera.GetViewProjMtx();
 	m_cameraPosition = camera.GetPosition();
 
 	auto& viewMtx = camera.GetViewMtx();
 	auto& projMtx = camera.GetProjMtx();
+	m_viewModelProjMtx = projMtx * viewMtx;
 
 	for (bgfx::ViewId view : { View_Default, View_Transparent, View_Overlay, View_OverlayDepth, View_OverlayWalls })
 	{

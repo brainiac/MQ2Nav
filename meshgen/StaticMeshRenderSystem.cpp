@@ -13,6 +13,7 @@
 #include "meshgen/MGTerrain.h"
 #include "meshgen/MGTerrainTile.h"
 #include "meshgen/RenderBatchManager.h"
+#include "meshgen/RenderManager.h"
 #include "meshgen/ResourceManager.h"
 #include "meshgen/ZoneRenderManager.h"
 #include "meshgen/ZoneProject.h"
@@ -349,6 +350,8 @@ void StaticMeshRenderSystem::Update()
 
 void StaticMeshRenderSystem::Render()
 {
+	m_submittedTiles = 0;
+
 	if (!m_registry)
 		return;
 
@@ -387,8 +390,23 @@ void StaticMeshRenderSystem::Render()
 	{
 		if (const auto* buffers = m_renderManager->GetZone()->GetResourceManager()->PrepareTerrainBuffers())
 		{
+			// Clip bounds are -w..w except for the near plane on zero-to-one backends.
+			const glm::mat4 row = glm::transpose(g_render->GetViewProjMtx());
+			const std::array<glm::vec4, 6> planes = {
+				row[3] + row[0], row[3] - row[0], row[3] + row[1], row[3] - row[1],
+				bgfx::getCaps()->homogeneousDepth ? row[3] + row[2] : row[2], row[3] - row[2]
+			};
+
 			for (const MGTerrainTile* tile : m_terrainTiles)
+			{
+				if (!tile->GetIndexCount() || !tile->IntersectsFrustum(planes))
+					continue;
+
 				batchMgr->RenderTerrainTile(*tile, *buffers);
+				++m_submittedTiles;
+			}
+
+			assert(m_submittedTiles <= buffers->tileCount);
 		}
 	}
 

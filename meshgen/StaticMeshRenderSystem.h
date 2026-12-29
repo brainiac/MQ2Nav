@@ -30,6 +30,8 @@ public:
 	StaticMeshRenderSystem(ZoneRenderManager* renderManager);
 	~StaticMeshRenderSystem();
 
+	uint32_t GetSubmittedTileCount() const { return m_submittedTiles; }
+
 	void SetRegistry(entt::registry* registry);
 	void SetDirty() { m_dirty = true; }
 
@@ -70,6 +72,7 @@ private:
 	MGTerrain* m_terrain = nullptr;
 
 	std::vector<MGTerrainTile*> m_terrainTiles;
+	uint32_t m_submittedTiles = 0;
 
 	entt::connection m_staticMeshConstructConnection;
 	entt::connection m_staticMeshDestroyConnection;

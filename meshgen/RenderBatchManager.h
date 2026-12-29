@@ -32,14 +32,14 @@ struct MaterialBatch
 	eqg::Material* material = nullptr;  // Material for this batch
 	uint32_t startIndex = 0;            // Start index in index buffer
 	uint32_t indexCount = 0;            // Number of indices in this batch
-	glm::vec3 center{ 0.0f };           // Model-space bounds center
+	glm::vec3 center{};                 // Model-space bounds center
 
 	bool isAlphaBlend = false;
 	bool isTint = false;
 
 	bool isDetailPass = false;
-	glm::vec3 boundsMin{ 0.0f };
-	glm::vec3 boundsMax{ 0.0f };
+	glm::vec3 boundsMin{};
+	glm::vec3 boundsMax{};
 };
 
 // Vertex format for static mesh rendering

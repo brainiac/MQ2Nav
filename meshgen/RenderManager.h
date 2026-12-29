@@ -22,6 +22,7 @@ public:
 
 	void BeginImGui(float timeDelta, const Camera& camera);
 
+	const glm::mat4& GetViewProjMtx() const { return m_viewModelProjMtx; }
 	const glm::ivec4& GetViewport() const { return m_viewport; }
 	const glm::vec3& GetCameraPosition() const { return m_cameraPosition; }
 

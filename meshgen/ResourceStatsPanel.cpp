@@ -4,6 +4,7 @@
 #include "meshgen/MGBitmap.h"
 #include "meshgen/MGTerrainTile.h"
 #include "meshgen/ZoneProject.h"
+#include "meshgen/ZoneRenderManager.h"
 #include "meshgen/ZoneResourceManager.h"
 
 ResourceStatsPanel::ResourceStatsPanel()
@@ -27,7 +28,8 @@ void ResourceStatsPanel::OnImGuiRender(bool* p_open)
 			if (const auto* terrain = project->GetResourceManager()->GetTerrainBuffers(); terrain && terrain->tileCount)
 			{
 				ImGui::SeparatorText("EQG terrain");
-				ImGui::Text("%u tiles, %u layers", terrain->tileCount, terrain->layerCount);
+				ImGui::Text("Tiles submitted: %u / %u", project->GetRenderManager()->GetSubmittedTileCount(), terrain->tileCount);
+				ImGui::Text("Ecosystem layers: %u", terrain->layerCount);
 				ImGui::Text("1 vertex buffer: %.2f MiB", terrain->tileCount * terrain->verticesPerTile * sizeof(TerrainTileVertex) / 1048576.0);
 				ImGui::Text("1 index buffer: %.2f KiB", terrain->indexCount * sizeof(uint16_t) / 1024.0);
 				if (!terrain->pages.empty())

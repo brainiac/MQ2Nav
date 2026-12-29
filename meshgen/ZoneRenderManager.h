@@ -119,6 +119,7 @@ public:
 	bool GetDrawGrid() const { return m_drawGrid; }
 	void SetDrawGrid(bool draw) { m_drawGrid = draw; }
 
+	uint32_t GetSubmittedTileCount() const;
 	GeometryRenderMode GetGeometryRenderMode() const { return m_geometryRenderMode; }
 	void SetGeometryRenderMode(GeometryRenderMode mode) { m_geometryRenderMode = mode; }
 

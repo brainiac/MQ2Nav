@@ -108,7 +108,23 @@ TerrainBuffers::~TerrainBuffers()
 	}
 }
 
-void MGTerrainTile::BuildVertices(TerrainTileVertex* vertices) const
+bool MGTerrainTile::IntersectsFrustum(const std::array<glm::vec4, 6>& planes) const
+{
+	for (const glm::vec4& plane : planes)
+	{
+		// Reject only if even the corner furthest inside this plane is outside.
+		const glm::vec3 corner(plane.x >= 0 ? m_boundsMax.x : m_boundsMin.x,
+			plane.y >= 0 ? m_boundsMax.y : m_boundsMin.y,
+			plane.z >= 0 ? m_boundsMax.z : m_boundsMin.z);
+
+		if (glm::dot(glm::vec3(plane), corner) + plane.w < 0)
+			return false;
+	}
+
+	return true;
+}
+
+void MGTerrainTile::BuildVertices(TerrainTileVertex* vertices)
 {
 	const int quadsPerTile = static_cast<int>(m_terrainSystem->GetQuadsPerTile());
 	const int vertsPerTile = quadsPerTile + 1;
@@ -129,6 +145,8 @@ void MGTerrainTile::BuildVertices(TerrainTileVertex* vertices) const
 			glm::vec2 t = glm::vec2(x, y) / static_cast<float>(vertsPerTile - 1);
 
 			v.position = glm::vec3(tilePos.y + y * unitsPerVertex, m_tile->m_heightField[index], tilePos.x + x * unitsPerVertex);
+			m_boundsMin = index == 0 ? v.position : glm::min(m_boundsMin, v.position);
+			m_boundsMax = index == 0 ? v.position : glm::max(m_boundsMax, v.position);
 			v.normal = normal.yzx;
 			v.uv = glm::vec2(halfTexel) + t * (1.0f - 2.0f * halfTexel);
 			v.detailUv = t;

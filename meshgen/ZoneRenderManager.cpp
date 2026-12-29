@@ -347,6 +347,11 @@ void ZoneRenderManager::RenderEntities()
 	// Note: WldAreaComponent entities with AreaVolumeComponent are rendered by AreaVolumeRenderSystem
 }
 
+uint32_t ZoneRenderManager::GetSubmittedTileCount() const
+{
+	return m_geometryRenderMode == GeometryRenderMode::Collision ? 0 : m_staticMeshSystem->GetSubmittedTileCount();
+}
+
 void ZoneRenderManager::Render(float timeStep)
 {
 	if (m_project && m_project->IsZoneLoaded())

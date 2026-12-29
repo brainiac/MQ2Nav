@@ -64,12 +64,15 @@ public:
 	void SetLayers(std::vector<MGTerrainTileLayer> layers) { m_layers = std::move(layers); }
 	const std::vector<MGTerrainTileLayer>& GetLayers() const { return m_layers; }
 
+	bool IntersectsFrustum(const std::array<glm::vec4, 6>& planes) const;
+
 private:
 	eqg::TerrainSystem* m_terrainSystem = nullptr;
 	eqg::TerrainTile* m_tile = nullptr;
 
 	friend class TerrainBuffers;
-	void BuildVertices(TerrainTileVertex* vertices) const;
+	void BuildVertices(TerrainTileVertex* vertices);
+	glm::vec3 m_boundsMin, m_boundsMax;
 	void AppendIndices(std::vector<uint16_t>& indices) const;
 	uint32_t m_vertexOffset = 0;
 	uint32_t m_indexOffset = 0;
