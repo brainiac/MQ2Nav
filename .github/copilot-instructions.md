@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-MeshGenerator is a graphical editor for EverQuest zone files. It previews zones and generates navigation meshes used for pathfinding. This branch (`new-renderer`) focuses on implementing a new graphics engine for the editor.
+MeshGenerator is a graphical editor for EverQuest zone files. It previews zones and generates navigation meshes used for pathfinding. This branch focuses on implementing a new graphics engine for the editor.
 
 The repository also contains a MacroQuest plugin (`plugin/`) but **the current focus is on MeshGenerator** (`meshgen/`).
 
@@ -16,7 +16,7 @@ The repository also contains a MacroQuest plugin (`plugin/`) but **the current f
 | `common/` | Shared code (NavMesh, utilities, protobuf) |
 | `plugin/` | MacroQuest plugin (not current focus) |
 | `cli/` | Console tool for mesh operations (x64) |
-| `dependencies/` | Bundled: recast, im3d, zone-utilities |
+| `dependencies/` | Bundled dependencies |
 
 ### MeshGenerator Architecture
 
@@ -61,7 +61,7 @@ UI panels extend `PanelWindow` with `OnImGuiRender()` and register with `PanelMa
 ```
 
 Dependencies via **vcpkg** (MSBuild integrated). First build installs automatically.
-Key packages: bgfx, sdl2, entt, taskflow, imgui, protobuf, spdlog, glm.
+Key packages: bgfx, sdl2, entt, taskflow, protobuf, spdlog, glm.
 
 ## Code Conventions
 

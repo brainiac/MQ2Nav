@@ -26,7 +26,8 @@
 #include <ranges>
 #include <sstream>
 
-#define SKIP_GLOBAL_LOAD 1
+#define SKIP_GLOBAL_LOAD 0
+#define SKIP_ZONE_LOAD 0
 
 namespace fs = std::filesystem;
 
@@ -146,27 +147,7 @@ bool ZoneResourceManager::BuildScene(Scene& scene)
 {
 	auto& registry = m_scene->GetRegistry();
 
-#if 0 // cobalt scar druid ring - just testing. should work with switches being loaded.
-	auto pActorDef = m_resourceMgr->Get<eqg::ActorDefinition>("DRAGCIRCLE200_ACTORDEF");
-	if (pActorDef)
-	{
-		glm::mat4 mat{
-			0.19509030878543854, 0.9807851910591125, 0.0, 0.0,
-			-0.9807851910591125, 0.19509030878543854, 0.0, 0.0,
-			0.0, 0.0, 0.9999999403953552, 0.0,
-			-1062.3533935546875, -1621.2421875, 293.53326416015625,1.0
-		};
-
-		glm::vec3 scale, translation;
-		glm::quat orientation;
-		glm::vec3 skew;
-		glm::vec4 perspective;
-		glm::decompose(mat, scale, orientation, translation, skew, perspective);
-
-		auto actor = m_resourceMgr->CreateSimpleActor("DRAGCIRCLE200", pActorDef, translation.yzx, glm::eulerAngles(orientation).yzx, scale.x, eqg::eCollisionVolumeNone);
-		AddActor(actor);
-	}
-#endif
+	LoadDoors();
 
 	for (const eqg::ActorPtr& actor : m_resourceMgr->GetActors())
 	{
@@ -378,11 +359,31 @@ void ZoneResourceManager::LoadDoors()
 		return;
 	}
 
-#if 0
 	for (DoorParams& params : doors)
 	{
-		std::shared_ptr<eqg::Placeable> gen_plac = std::make_shared<eqg::Placeable>();
-		glm::vec3 scale;
+		auto pActorDef = m_resourceMgr->Get<eqg::ActorDefinition>(params.name + "_ACTORDEF");
+		if (pActorDef)
+		{
+			glm::vec3 scale, translation;
+			glm::quat orientation;
+			glm::vec3 skew;
+			glm::vec4 perspective;
+			glm::decompose(params.transform, scale, orientation, translation, skew, perspective);
+
+			auto actor = m_resourceMgr->CreateSimpleActor(params.name, pActorDef, translation.yzx, glm::eulerAngles(orientation).yzx, scale.x, eqg::eCollisionVolumeNone);
+			AddActor(actor);
+
+			++m_dynamicObjects;
+			SPDLOG_INFO("Adding actor from dynamic object {} at ({}, {}, {})", params.name,
+				translation.x, translation.y, translation.z);
+
+		}
+		else
+		{
+			SPDLOG_WARN("Failed to load actor definition for dynamic object {}", params.name);
+		}
+
+		/*glm::vec3 scale;
 		glm::quat rotation;
 		glm::vec3 pos;
 		glm::vec3 skew;
@@ -394,12 +395,9 @@ void ZoneResourceManager::LoadDoors()
 		gen_plac->SetScale(params.scale * scale);
 		gen_plac->SetName(params.name + "_ACTORDEF");
 
-		SPDLOG_TRACE("Adding placeable from dynamic objects {} at ({}, {}, {})", params.name, pos.x, pos.y, pos.z);
 
-		LoadModelInst(gen_plac);
-		++m_dynamicObjects;
+		LoadModelInst(gen_plac);*/
 	}
-#endif
 }
 
 void ZoneResourceManager::LoadGlobalLoadFile()
@@ -730,7 +728,7 @@ bool ZoneResourceManager::LoadZone(bool loadNPCModels)
 		LoadS3D(m_zoneName + "_obj", eqg::LoadFlag_ItemAnims);
 		LoadS3D(m_zoneName + "_2_obj", eqg::LoadFlag_ItemAnims);
 
-#if 0
+#if !SKIP_ZONE_LOAD
 		// Load extra s3d obj files
 		std::string file = fmt::format("{}_obj2.s3d", m_zoneName);
 		if (fs::is_regular_file(file, ec))
@@ -746,7 +744,7 @@ bool ZoneResourceManager::LoadZone(bool loadNPCModels)
 #endif
 	}
 
-#if 0
+#if !SKIP_ZONE_LOAD
 	if (loadNPCModels)
 	{
 		// Load {zone}_chr.txt
@@ -774,8 +772,9 @@ bool ZoneResourceManager::LoadZone(bool loadNPCModels)
 #endif
 
 	// Load <zonename>_assets.txt
-	//LoadAssetsFile();
-
+#if !SKIP_ZONE_LOAD
+	LoadAssetsFile();
+#endif
 
 	if (!loadedEQG)
 	{
@@ -786,9 +785,6 @@ bool ZoneResourceManager::LoadZone(bool loadNPCModels)
 		LoadS3D(m_zoneName, 0, "objects.wld");
 		LoadS3D(m_zoneName, 0, "lights.wld");
 	}
-
-	// Load our dynamic objects that we saved off from the plugin.
-	LoadDoors();
 
 	return true;
 }

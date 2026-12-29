@@ -2091,6 +2091,12 @@ bool WLDLoader::ParseActorInstance(uint32_t objectIndex)
 	std::string_view actorDefTag = GetString(pWLDActorInst->actor_def_id);
 	ActorDefinitionPtr actorDef = m_resourceMgr->Get<ActorDefinition>(actorDefTag);
 
+	if (!actorDef)
+	{
+		EQG_LOG_ERROR("Failed to create ActorInstance for {} (missing actordef {})", wldObj.tag, actorDefTag);
+		return false;
+	}
+
 	std::string actorTag = wldObj.tag.empty() ? fmt::format("ZoneActor_{:05}", objectIndex) : std::string(wldObj.tag);
 
 	// Convert positional information.
