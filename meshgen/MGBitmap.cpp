@@ -4,6 +4,7 @@
 
 #include "pch.h"
 #include "MGBitmap.h"
+#include "Application.h"
 
 #include "bimg/decode.h"
 #include "spdlog/spdlog.h"
@@ -36,13 +37,19 @@ void MGBitmap::SetRawData(std::unique_ptr<char[]> rawData, size_t rawDataSize)
 	m_rawDataSize = rawDataSize;
 }
 
-bool MGBitmap::LoadTexture()
+bgfx::TextureHandle MGBitmap::GetTextureHandle()
 {
-	if (!m_rawData || m_rawDataSize == 0)
+	if (!m_uploadAttempted && m_rawDataSize != 0)
 	{
-		SPDLOG_ERROR("MGBitmap::LoadTexture: No raw data available for {}", GetFileName());
-		return false;
+		assert(Application::IsMainThread());
+		m_uploadAttempted = true;
+		UploadTexture();
 	}
+	return m_textureHandle;
+}
+
+void MGBitmap::UploadTexture()
+{
 
 	// Parse the image data using bimg
 	bimg::ImageContainer* imageContainer = bimg::imageParse(
@@ -52,8 +59,17 @@ bool MGBitmap::LoadTexture()
 
 	if (!imageContainer)
 	{
-		SPDLOG_ERROR("MGBitmap::LoadTexture: Failed to parse image data for {}", GetFileName());
-		return false;
+		SPDLOG_ERROR("MGBitmap::UploadTexture: Failed to parse image data for {}", GetFileName());
+		return;
+	}
+
+	if (!imageContainer->m_cubeMap && imageContainer->m_depth <= 1
+		&& !bgfx::isTextureValid(0, false, imageContainer->m_numLayers,
+			static_cast<bgfx::TextureFormat::Enum>(imageContainer->m_format), BGFX_TEXTURE_NONE))
+	{
+		bimg::imageFree(imageContainer);
+		SPDLOG_ERROR("Unsupported texture format for {}", GetFileName());
+		return;
 	}
 
 	// Create bgfx memory reference
@@ -87,12 +103,7 @@ bool MGBitmap::LoadTexture()
 			flags,
 			mem);
 	}
-	else if (bgfx::isTextureValid(
-		0,
-		false,
-		imageContainer->m_numLayers,
-		static_cast<bgfx::TextureFormat::Enum>(imageContainer->m_format),
-		flags))
+	else
 	{
 		m_textureHandle = bgfx::createTexture2D(
 			static_cast<uint16_t>(imageContainer->m_width),
@@ -107,11 +118,10 @@ bool MGBitmap::LoadTexture()
 	if (bgfx::isValid(m_textureHandle))
 	{
 		bgfx::setName(m_textureHandle, GetFileName().c_str(), static_cast<int32_t>(GetFileName().length()));
-		SPDLOG_DEBUG("MGBitmap::LoadTexture: Created texture for {} ({}x{})",
-			GetFileName(), imageContainer->m_width, imageContainer->m_height);
-		return true;
+		SPDLOG_DEBUG("Created texture for {}", GetFileName());
 	}
-
-	SPDLOG_ERROR("MGBitmap::LoadTexture: Failed to create bgfx texture for {}", GetFileName());
-	return false;
+	else
+	{
+		SPDLOG_ERROR("Failed to create bgfx texture for {}", GetFileName());
+	}
 }

@@ -60,6 +60,7 @@ public:
 	eqg::ResourceManager* GetResourceManager() const { return m_resourceMgr.get(); }
 
 	bool BuildScene(Scene& scene);
+	void LogTextureUsage(const char* phase) const;
 
 private:
 	void Clear();

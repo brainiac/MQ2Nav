@@ -527,7 +527,7 @@ static const TerrainEcosystemDetails& GetEcosystemDetails(TerrainTextureContext&
 
 		auto bitmap = ctx.resourceMgr->CreateBitmap(ToLower(layer.detailMap), ctx.terrain->GetArchive());
 		auto mgBitmap = std::static_pointer_cast<MGBitmap>(bitmap);
-		if (!mgBitmap || !mgBitmap->HasValidTexture())
+		if (!mgBitmap || !mgBitmap->GetRawDataSize())
 		{
 			SPDLOG_WARN("Terrain detail map {} could not be loaded", layer.detailMap);
 			continue;

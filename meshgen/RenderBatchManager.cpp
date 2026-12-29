@@ -66,10 +66,10 @@ static bgfx::TextureHandle GetEffectTexture(const eqg::Material& material, std::
 		if (param.type != eqg::FXParameterType_Texture || param.name != name || param.index >= std::size(texture.textures))
 			continue;
 
-		if (const MGBitmap* bitmap = static_cast<const MGBitmap*>(texture.textures[param.index].get()))
+		if (MGBitmap* bitmap = static_cast<MGBitmap*>(texture.textures[param.index].get()))
 		{
-			if (bgfx::isValid(bitmap->GetTextureHandle()))
-				return bitmap->GetTextureHandle();
+			if (auto handle = bitmap->GetTextureHandle(); bgfx::isValid(handle))
+				return handle;
 		}
 		break;
 	}
@@ -267,7 +267,6 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	{
 		if (eqg::STextureSet* textureSet = batch.material->GetTextureSet())
 		{
-			// This would be where we want to "lazy load" textures...
 
 			eqg::STexture* texture = &textureSet->textures[textureSet->currentFrame];
 

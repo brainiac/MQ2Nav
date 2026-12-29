@@ -351,6 +351,13 @@ void ZoneRenderManager::Render(float timeStep)
 {
 	if (m_project && m_project->IsZoneLoaded())
 	{
+		// bgfx statistics describe a completed frame, not the draws being submitted.
+		if (m_textureStatsFrames == 1)
+		{
+			m_project->GetResourceManager()->LogTextureUsage("after first geometry frame");
+			++m_textureStatsFrames;
+		}
+
 		// Update and render point lights
 		m_pointLightSystem->Update();
 		m_areaVolumeSystem->Update(timeStep);
@@ -362,6 +369,12 @@ void ZoneRenderManager::Render(float timeStep)
 		}
 		else
 		{
+			if (m_textureStatsFrames == 0)
+			{
+				m_project->GetResourceManager()->LogTextureUsage("before first geometry frame");
+				++m_textureStatsFrames;
+			}
+
 			// Render static meshes
 			m_staticMeshSystem->Update();
 			m_staticMeshSystem->Render();

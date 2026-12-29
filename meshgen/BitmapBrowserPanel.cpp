@@ -245,7 +245,7 @@ void BitmapBrowserPanel::DrawBitmapGrid()
 			bool hovered = ImGui::IsItemHovered();
 
 			// Draw the texture centered within the cell
-			if (bitmap->HasValidTexture())
+			if (ImGui::IsItemVisible() && bgfx::isValid(bitmap->GetTextureHandle()))
 			{
 				// Calculate thumbnail size maintaining aspect ratio
 				float bitmapWidth = static_cast<float>(bitmap->GetWidth());
@@ -353,7 +353,7 @@ void DrawBitmapPreview(MGBitmap* bitmap, ImVec2 size)
 	{
 		ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "Invalid Bitmap");
 	}
-	else if (bitmap->HasValidTexture())
+	else if (bgfx::isValid(bitmap->GetTextureHandle()))
 	{
 		ImGui::Separator();
 

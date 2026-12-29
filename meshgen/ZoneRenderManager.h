@@ -164,6 +164,7 @@ private:
 
 private:
 	ZoneProject* m_project;
+	int m_textureStatsFrames = 0;
 	std::shared_ptr<NavMeshProject> m_navMeshProj;
 
 	bool m_drawCollisionMesh = false;

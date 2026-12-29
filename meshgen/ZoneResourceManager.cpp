@@ -131,6 +131,8 @@ bool ZoneResourceManager::Load()
 	}
 
 	LoadGlobalData();
+	SPDLOG_INFO("{} after global load: {} global bitmaps", m_zoneName,
+		m_globalResourceMgr->GetResourcesByType(eqg::ResourceType::Bitmap).size());
 
 	if (!LoadZone())
 	{
@@ -139,8 +141,33 @@ bool ZoneResourceManager::Load()
 		return false;
 	}
 
+	SPDLOG_INFO("{} after zone load: {} zone bitmaps", m_zoneName,
+		m_resourceMgr->GetResourcesByType(eqg::ResourceType::Bitmap).size());
 	m_loaded = true;
 	return true;
+}
+
+void ZoneResourceManager::LogTextureUsage(const char* phase) const
+{
+	size_t uploaded = 0, total = 0, tileTextures = 0;
+	for (auto* mgr : { m_globalResourceMgr.get(), m_resourceMgr.get() })
+	{
+		const auto& bitmaps = mgr->GetResourcesByType(eqg::ResourceType::Bitmap);
+		total += bitmaps.size();
+		for (const auto& [name, resource] : bitmaps)
+			uploaded += static_cast<MGBitmap*>(resource.get())->HasValidTexture();
+	}
+	for (const auto& tile : m_terrainTiles)
+	{
+		for (const auto& layer : tile->GetLayers())
+		{
+			tileTextures += bgfx::isValid(layer.colorTexture);
+			tileTextures += bgfx::isValid(layer.detailMaskTexture);
+		}
+	}
+	SPDLOG_INFO("{} {}: bgfx textures {}/{}, bitmaps uploaded {}/{}, terrain tile textures {}",
+		m_zoneName, phase, bgfx::getStats()->numTextures, bgfx::getCaps()->limits.maxTextures,
+		uploaded, total, tileTextures);
 }
 
 bool ZoneResourceManager::BuildScene(Scene& scene)
@@ -370,7 +397,25 @@ void ZoneResourceManager::LoadDoors()
 			glm::vec4 perspective;
 			glm::decompose(params.transform, scale, orientation, translation, skew, perspective);
 
-			auto actor = m_resourceMgr->CreateSimpleActor(params.name, pActorDef, translation.yzx, glm::eulerAngles(orientation).yzx, scale.x, eqg::eCollisionVolumeNone);
+			const glm::vec3 rotation = glm::eulerAngles(orientation).yzx;
+			eqg::ActorPtr actor;
+			if (pActorDef->GetHierarchicalModelDefinition())
+			{
+				actor = m_resourceMgr->CreateHierarchicalActor(params.name, pActorDef,
+					translation.yzx, rotation, scale.x, eqg::eCollisionVolumeNone);
+			}
+			else if (pActorDef->GetSimpleModelDefinition())
+			{
+				actor = m_resourceMgr->CreateSimpleActor(params.name, pActorDef,
+					translation.yzx, rotation, scale.x, eqg::eCollisionVolumeNone);
+			}
+
+			if (!actor)
+			{
+				SPDLOG_WARN("Skipping door {} (ID {}): could not create actor", params.name, params.id);
+				continue;
+			}
+
 			AddActor(actor);
 
 			++m_dynamicObjects;
@@ -770,6 +815,9 @@ bool ZoneResourceManager::LoadZone(bool loadNPCModels)
 		}
 	}
 #endif
+
+	SPDLOG_INFO("{} before zone assets: {} zone bitmaps", m_zoneName,
+		m_resourceMgr->GetResourcesByType(eqg::ResourceType::Bitmap).size());
 
 	// Load <zonename>_assets.txt
 #if !SKIP_ZONE_LOAD
