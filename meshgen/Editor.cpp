@@ -21,6 +21,7 @@
 #include "meshgen/SelectionManager.h"
 #include "meshgen/SettingsDialog.h"
 #include "meshgen/ToolsPanel.h"
+#include "meshgen/ResourceStatsPanel.h"
 #include "meshgen/ViewPanel.h"
 #include "meshgen/ZoneCollisionMesh.h"
 #include "meshgen/ZonePicker.h"
@@ -57,6 +58,7 @@ void Editor::OnInit()
 	m_panelManager->AddPanel<ToolsPanel>(this);
 	m_panelManager->AddPanel<ArchiveBrowserPanel>(this);
 	m_panelManager->AddPanel<BitmapBrowserPanel>(this);
+	m_panelManager->AddPanel<ResourceStatsPanel>();
 	m_panelManager->AddPanel<MaterialBrowserPanel>(this);
 	m_sceneObjectsPanel = m_panelManager->AddPanel<SceneObjectsPanel>(this);
 
@@ -72,6 +74,7 @@ void Editor::OnInit()
 			{.panelName = "Archive Browser", .dockName = "LeftPane", .open = false },
 			{.panelName = "Material Browser", .dockName = "LeftPane", .open = false },
 			{.panelName = "Bitmap Browser", .dockName = "LeftPane", .open = false },
+			{.panelName = "Resource Stats", .dockName = "LeftPane", .open = false },
 			{.panelName = "Console Log", .dockName = "BottomPane", .open = true },
 			{.panelName = "Properties", .dockName = "RightPane", .open = true },
 			{.panelName = "Tools", .dockName = "RightPane", .open = true },

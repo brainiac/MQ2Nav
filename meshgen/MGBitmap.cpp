@@ -20,6 +20,7 @@ static void ImageReleaseCallback(void* ptr, void* userData)
 
 MGBitmap::MGBitmap()
 {
+	s_liveCount.fetch_add(1, std::memory_order_relaxed);
 }
 
 MGBitmap::~MGBitmap()
@@ -28,7 +29,9 @@ MGBitmap::~MGBitmap()
 	{
 		bgfx::destroy(m_textureHandle);
 		m_textureHandle = BGFX_INVALID_HANDLE;
+		s_textureCount.fetch_sub(1, std::memory_order_relaxed);
 	}
+	s_liveCount.fetch_sub(1, std::memory_order_relaxed);
 }
 
 void MGBitmap::SetRawData(std::unique_ptr<char[]> rawData, size_t rawDataSize)
@@ -117,6 +120,7 @@ void MGBitmap::UploadTexture()
 
 	if (bgfx::isValid(m_textureHandle))
 	{
+		s_textureCount.fetch_add(1, std::memory_order_relaxed);
 		bgfx::setName(m_textureHandle, GetFileName().c_str(), static_cast<int32_t>(GetFileName().length()));
 		SPDLOG_DEBUG("Created texture for {}", GetFileName());
 	}

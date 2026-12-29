@@ -34,6 +34,7 @@
     <ClCompile Include="RenderDebugDraw.cpp" />
     <ClCompile Include="StaticMeshRenderSystem.cpp" />
     <ClCompile Include="SkeletalMeshRenderSystem.cpp" />
+    <ClCompile Include="ResourceStatsPanel.cpp" />
     <ClCompile Include="ViewPanel.cpp" />
     <ClCompile Include="Editor.cpp" />
     <ClCompile Include="Entity.cpp" />
@@ -160,6 +161,7 @@
     </ClInclude>
     <ClInclude Include="StaticMeshRenderSystem.h" />
     <ClInclude Include="SkeletalMeshRenderSystem.h" />
+    <ClInclude Include="ResourceStatsPanel.h" />
     <ClInclude Include="ViewPanel.h" />
     <ClInclude Include="Editor.h" />
     <ClInclude Include="Entity.h" />

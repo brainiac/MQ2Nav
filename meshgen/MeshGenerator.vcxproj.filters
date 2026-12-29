@@ -161,6 +161,9 @@
     <ClCompile Include="ConsolePanel.cpp">
       <Filter>Source Files\panels</Filter>
     </ClCompile>
+    <ClCompile Include="ResourceStatsPanel.cpp">
+      <Filter>Source Files\panels</Filter>
+    </ClCompile>
     <ClCompile Include="ViewPanel.cpp">
       <Filter>Source Files\panels</Filter>
     </ClCompile>
@@ -357,6 +360,9 @@
     </ClInclude>
     <ClInclude Include="Hash.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ResourceStatsPanel.h">
+      <Filter>Header Files\panels</Filter>
     </ClInclude>
     <ClInclude Include="ViewPanel.h">
       <Filter>Header Files\panels</Filter>
