@@ -45,6 +45,7 @@ private:
 
 	// Type visibility filters (persisted)
 	bool m_showActors = true;
+	bool m_showDynamicObjects = true;
 	bool m_showLights = true;
 	bool m_showAreas = true;
 	bool m_showOther = true;

@@ -159,8 +159,8 @@ void Editor::OnUpdate(float timeStep)
 
 	m_meshTool->handleRender(m_camera.GetViewProjMtx(), g_render->GetViewport());
 
-	m_project->Render(timeStep);
 	m_selectionMgr->RenderSelection(timeStep);
+	m_project->Render(timeStep);
 }
 
 void Editor::OnImGuiRender()

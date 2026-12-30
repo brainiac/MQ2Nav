@@ -29,6 +29,18 @@ struct ActorComponent
 	eqg::ActorPtr actor;
 };
 
+struct DynamicObjectComponent
+{
+	uint32_t id;
+	uint16_t type;
+
+	constexpr bool IsStationary() const
+	{
+		return (type != 53 && type >= 50 && type < 59)
+			|| (type >= 153 && type <= 155);
+	}
+};
+
 struct CollisionComponent
 {
 	eqg::SimpleModelPtr collisionModel;

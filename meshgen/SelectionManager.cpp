@@ -98,8 +98,10 @@ void SelectionManager::RenderSelection(float timeStep)
 		if (!m_registry->valid(entity))
 			continue;
 
-		//if (m_registry->any_of<HiddenComponent>(entity))
-		//	continue;
+		if (m_registry->any_of<HiddenComponent>(entity))
+			continue;
+		if (m_registry->any_of<DynamicObjectComponent>(entity) && !m_registry->any_of<ActorComponent>(entity))
+			continue;
 
 		auto* xform = m_registry->try_get<TransformComponent>(entity);
 		if (!xform)

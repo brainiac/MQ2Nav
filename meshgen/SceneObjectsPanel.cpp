@@ -47,6 +47,7 @@ void SceneObjectsPanel::LoadFilterSettings()
 	const std::string& settingsFile = g_config.GetSettingsFileName();
 
 	m_showActors = mq::GetPrivateProfileBool(settingsName, "ShowActors", m_showActors, settingsFile);
+	m_showDynamicObjects = mq::GetPrivateProfileBool(settingsName, "ShowDynamicObjects", m_showDynamicObjects, settingsFile);
 	m_showLights = mq::GetPrivateProfileBool(settingsName, "ShowLights", m_showLights, settingsFile);
 	m_showAreas = mq::GetPrivateProfileBool(settingsName, "ShowAreas", m_showAreas, settingsFile);
 	m_showOther = mq::GetPrivateProfileBool(settingsName, "ShowOther", m_showOther, settingsFile);
@@ -57,6 +58,7 @@ void SceneObjectsPanel::SaveFilterSettings()
 	const std::string& settingsFile = g_config.GetSettingsFileName();
 
 	mq::WritePrivateProfileBool(settingsName, "ShowActors", m_showActors, settingsFile);
+	mq::WritePrivateProfileBool(settingsName, "ShowDynamicObjects", m_showDynamicObjects, settingsFile);
 	mq::WritePrivateProfileBool(settingsName, "ShowLights", m_showLights, settingsFile);
 	mq::WritePrivateProfileBool(settingsName, "ShowAreas", m_showAreas, settingsFile);
 	mq::WritePrivateProfileBool(settingsName, "ShowOther", m_showOther, settingsFile);
@@ -73,21 +75,30 @@ void SceneObjectsPanel::OnProjectChanged(const std::shared_ptr<ZoneProject>& zon
 bool SceneObjectsPanel::PassesFilter(const entt::handle& handle) const
 {
 	// Type filter
-	if (handle.any_of<ActorComponent>())
+	if (handle.any_of<DynamicObjectComponent>())
 	{
-		if (!m_showActors) return false;
+		if (!m_showDynamicObjects)
+			return false;
+	}
+	else if (handle.any_of<ActorComponent>())
+	{
+		if (!m_showActors)
+			return false;
 	}
 	else if (handle.any_of<PointLightComponent>())
 	{
-		if (!m_showLights) return false;
+		if (!m_showLights)
+			return false;
 	}
 	else if (handle.any_of<AreaComponent, WldAreaComponent>())
 	{
-		if (!m_showAreas) return false;
+		if (!m_showAreas)
+			return false;
 	}
 	else
 	{
-		if (!m_showOther) return false;
+		if (!m_showOther)
+			return false;
 	}
 
 	// Text filter
@@ -97,7 +108,7 @@ bool SceneObjectsPanel::PassesFilter(const entt::handle& handle) const
 		if (!identity)
 			return false;
 
-		if (mq::ci_find_substr(identity->name, m_searchFilter))
+		if (mq::ci_find_substr(identity->name, m_searchFilter) == -1)
 			return false;
 	}
 
@@ -138,6 +149,13 @@ void SceneObjectsPanel::DrawToolbar()
 	}
 	ImGui::SameLine();
 
+	if (SmallToolbarToggle(ICON_LC_DOOR_OPEN "##ShowDynamicObjects", "Show/Hide Dynamic Objects", m_showDynamicObjects))
+	{
+		m_showDynamicObjects = !m_showDynamicObjects;
+		SaveFilterSettings();
+	}
+	ImGui::SameLine();
+
 	if (SmallToolbarToggle(ICON_LC_LIGHTBULB "##ShowLights", "Show/Hide Lights", m_showLights))
 	{
 		m_showLights = !m_showLights;
@@ -168,10 +186,17 @@ void SceneObjectsPanel::DrawToolbar()
 
 static int GetTypeOrder(const entt::handle& h)
 {
-	if (h.any_of<ActorComponent>()) return 0;
-	if (h.any_of<PointLightComponent>()) return 1;
-	if (h.any_of<AreaComponent>()) return 2;
-	if (h.any_of<WldAreaComponent>()) return 2;
+	if (h.any_of<DynamicObjectComponent>())
+		return -1;
+	if (h.any_of<ActorComponent>())
+		return 0;
+	if (h.any_of<PointLightComponent>())
+		return 1;
+	if (h.any_of<AreaComponent>())
+		return 2;
+	if (h.any_of<WldAreaComponent>())
+		return 2;
+
 	return 3;
 }
 
@@ -256,12 +281,18 @@ void SceneObjectsPanel::OnImGuiRender(bool* p_open)
 								continue;
 
 							float distance = 0.0f;
-							if (auto xform = handle.try_get<TransformComponent>())
-							{
-								distance = glm::distance(xform->position, cameraPos);
+							const bool unplaced = handle.any_of<DynamicObjectComponent>()
+								&& !handle.any_of<ActorComponent>();
 
-								if (m_filterByDistance && distance > m_distanceFilter)
-									continue;
+							if (!unplaced)
+							{
+								if (auto xform = handle.try_get<TransformComponent>(); xform)
+								{
+									distance = glm::distance(xform->position, cameraPos);
+
+									if (m_filterByDistance && distance > m_distanceFilter)
+										continue;
+								}
 							}
 
 							entries.push_back({.handle = handle, .distance = distance });
@@ -354,6 +385,7 @@ void SceneObjectsPanel::DrawEntityRow(const entt::handle& entity, float distance
 
 		const char* icon = isHidden ? ICON_LC_EYE_OFF "##vis" : ICON_LC_EYE "##vis";
 
+		ImGui::BeginDisabled(entity.any_of<DynamicObjectComponent>() && !entity.any_of<ActorComponent>());
 		if (ImGui::Button(icon, ImVec2(18, 18)))
 		{
 			if (isHidden)
@@ -363,6 +395,7 @@ void SceneObjectsPanel::DrawEntityRow(const entt::handle& entity, float distance
 
 			m_project->GetRenderManager()->InvalidateScene();
 		}
+		ImGui::EndDisabled();
 
 		ImGui::PopFont();
 
@@ -385,7 +418,11 @@ void SceneObjectsPanel::DrawEntityRow(const entt::handle& entity, float distance
 
 	ImGui::TableNextColumn();
 
-	if (auto actor = entity.try_get<ActorComponent>())
+	if (auto* object = entity.try_get<DynamicObjectComponent>())
+	{
+		ImGui::Text("Object #%u", object->id);
+	}
+	else if (auto actor = entity.try_get<ActorComponent>())
 	{
 		if (actor->actor->GetSimpleModel())
 			ImGui::TextUnformatted("Simple Actor");
@@ -436,7 +473,7 @@ void SceneObjectsPanel::DrawSelectedProperties()
 		return;
 
 	// Check if we have any displayable properties
-	bool hasProperties = registry.any_of<PointLightComponent, ActorComponent, AreaComponent, WldAreaComponent>(selectedEntity);
+	bool hasProperties = registry.any_of<PointLightComponent, ActorComponent, DynamicObjectComponent, AreaComponent, WldAreaComponent>(selectedEntity);
 	if (!hasProperties)
 		return;
 
@@ -500,6 +537,15 @@ void SceneObjectsPanel::DrawSelectedProperties()
 					m_project->GetRenderManager()->InvalidateScene();
 				}
 			}
+		}
+
+		if (auto* object = registry.try_get<DynamicObjectComponent>(selectedEntity))
+		{
+			ImGui::Text("Object ID: %u   Type: %d", object->id, object->type);
+			if (!registry.any_of<ActorComponent>(selectedEntity))
+				ImGui::TextDisabled("No geometry: missing model or transform");
+			else if (!object->IsStationary())
+				ImGui::TextDisabled("Excluded from navmesh: non-stationary");
 		}
 
 		if (registry.any_of<ActorComponent>(selectedEntity))

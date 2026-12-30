@@ -80,7 +80,7 @@ private:
 	eqg::WLDLoader* LoadWLD(eqg::Archive* archive, const std::string& fileName, int loadFlags = 0);
 
 	void LoadAssetsFile();
-	void LoadDoors();
+	void LoadDynamicObjects();
 
 	struct GlobalLoadAsset
 	{
@@ -94,7 +94,7 @@ private:
 	void PerformGlobalLoad(int phase);
 	void LoadGlobalChr();
 
-	void AddActor(const eqg::ActorPtr& actor);
+	entt::handle AddActor(const eqg::ActorPtr& actor);
 	void RemoveActor(const eqg::ActorPtr& actor);
 
 	void AddPointLight(const eqg::PointLightPtr& light);
@@ -111,7 +111,7 @@ private:
 	std::string m_eqPath;
 	std::string m_meshPath;
 
-	bool m_doorsLoaded = false;
+	bool m_dynamicObjectsLoaded = false;
 	bool m_loaded = false;
 
 	bool m_skipSocials = false;

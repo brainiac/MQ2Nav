@@ -21,7 +21,9 @@
 #include "glm/gtx/matrix_decompose.hpp"
 #include "glm/gtc/type_ptr.hpp"
 #include "rapidjson/document.h"
+#include "rapidjson/error/en.h"
 #include "spdlog/spdlog.h"
+
 #include <filesystem>
 #include <ranges>
 #include <sstream>
@@ -185,7 +187,7 @@ bool ZoneResourceManager::BuildScene(Scene& scene)
 {
 	auto& registry = m_scene->GetRegistry();
 
-	LoadDoors();
+	LoadDynamicObjects();
 
 	for (const eqg::ActorPtr& actor : m_resourceMgr->GetActors())
 	{
@@ -313,6 +315,9 @@ bool ZoneResourceManager::BuildCollisionMesh(ZoneCollisionMesh& collisionMesh)
 	{
 		entt::handle handle{ m_scene->GetRegistry(), entity };
 
+		if (auto* door = handle.try_get<DynamicObjectComponent>(); door && !door->IsStationary())
+			continue;
+
 		collisionMesh.addActor(handle, actor.actor.get());
 	}
 
@@ -323,22 +328,33 @@ bool ZoneResourceManager::BuildCollisionMesh(ZoneCollisionMesh& collisionMesh)
 	return result;
 }
 
-struct DoorParams
+static bool ReadObjectTransform(const rapidjson::Value& object, glm::mat4& transform)
 {
-	uint32_t id;
-	std::string name;
-	uint16_t type;
-	float scale;
-	glm::mat4x4 transform;
-};
+	if (!object.HasMember("Transform"))
+		return false;
 
-bool IsSwitchStationary(DWORD type)
-{
-	return (type != 53 && type >= 50 && type < 59)
-		|| (type >= 153 && type <= 155);
+	const auto& matrix = object["Transform"];
+	if (!matrix.IsArray() || matrix.Size() != 4)
+		return false;
+
+	for (int i = 0; i < 4; ++i)
+	{
+		if (!matrix[i].IsArray() || matrix[i].Size() != 4)
+			return false;
+
+		for (int j = 0; j < 4; ++j)
+		{
+			if (!matrix[i][j].IsNumber())
+				return false;
+
+			transform[i][j] = matrix[i][j].GetFloat();
+		}
+	}
+
+	return true;
 }
 
-void ZoneResourceManager::LoadDoors()
+void ZoneResourceManager::LoadDynamicObjects()
 {
 	//
 	// Load the door data
@@ -358,104 +374,71 @@ void ZoneResourceManager::LoadDoors()
 
 	rapidjson::Document document;
 
-	if (document.Parse<0>(ss.str().c_str()).HasParseError())
+	if (rapidjson::ParseResult result = document.Parse<0>(ss.str().c_str()); !result)
+	{
+		SPDLOG_ERROR("JSON parse error: %s (%d) file={}",
+			rapidjson::GetParseError_En(result.Code()), result.Offset(), filename);
 		return;
-	if (!document.IsArray())
-		return;
+	}
 
-	std::vector<DoorParams> doors;
+	if (!document.IsArray())
+	{
+		return;
+	}
+
 	m_hasDynamicObjects = true;
 
-	for (auto iter = document.Begin(); iter != document.End(); ++iter)
+	for (const auto& record : document.GetArray())
 	{
-		if (!iter->IsObject())
-			return;
-
-		DoorParams params;
-		params.id = (*iter)["ID"].GetInt();
-		params.name = (*iter)["Name"].GetString();
-		params.type = (uint16_t)(*iter)["Type"].GetInt();
-		params.scale = (float)(*iter)["Scale"].GetDouble();
-
-		// only add stationary objects
-		if (!IsSwitchStationary(params.type))
-			continue;
-
-		const auto& t = (*iter)["Transform"];
-		for (int i = 0; i < 4; i++)
+		if (!record.IsObject())
 		{
-			for (int j = 0; j < 4; j++)
-			{
-				params.transform[i][j] = (float)t[i][j].GetDouble();
-			}
+			continue;
 		}
 
-		doors.push_back(params);
-	}
+		uint32_t objectID = record["ID"].GetUint();
+		uint16_t objectType = static_cast<uint16_t>(record["Type"].GetUint());
 
-	if (doors.empty())
-	{
-		m_doorsLoaded = true;
-		return;
-	}
+		std::string name = record["Name"].GetString();
+		const std::string displayName = name.empty() ? "Unnamed Object" : name;
 
-	for (DoorParams& params : doors)
-	{
-		auto pActorDef = m_resourceMgr->Get<eqg::ActorDefinition>(params.name + "_ACTORDEF");
-		if (pActorDef)
+		auto pActorDef = m_resourceMgr->Get<eqg::ActorDefinition>(name + "_ACTORDEF");
+		eqg::ActorPtr actor;
+		glm::mat4 transform;
+		glm::vec3 scale, translation, skew;
+		glm::quat orientation;
+		glm::vec4 perspective;
+
+		if (pActorDef
+			&& ReadObjectTransform(record, transform)
+			&& glm::decompose(transform, scale, orientation, translation, skew, perspective))
 		{
-			glm::vec3 scale, translation;
-			glm::quat orientation;
-			glm::vec3 skew;
-			glm::vec4 perspective;
-			glm::decompose(params.transform, scale, orientation, translation, skew, perspective);
-
 			const glm::vec3 rotation = glm::eulerAngles(orientation).yzx;
-			eqg::ActorPtr actor;
 			if (pActorDef->GetHierarchicalModelDefinition())
 			{
-				actor = m_resourceMgr->CreateHierarchicalActor(params.name, pActorDef,
-					translation.yzx, rotation, scale.x, eqg::eCollisionVolumeNone);
+				actor = m_resourceMgr->CreateHierarchicalActor(name, pActorDef,
+					translation.yzx, rotation, scale.x, eqg::eCollisionVolumeNone, 1.0f, -1, nullptr, {}, displayName);
 			}
 			else if (pActorDef->GetSimpleModelDefinition())
 			{
-				actor = m_resourceMgr->CreateSimpleActor(params.name, pActorDef,
-					translation.yzx, rotation, scale.x, eqg::eCollisionVolumeNone);
+				actor = m_resourceMgr->CreateSimpleActor(name, pActorDef,
+					translation.yzx, rotation, scale.x, eqg::eCollisionVolumeNone, 1.0f, -1, nullptr, {}, displayName);
 			}
+		}
 
-			if (!actor)
-			{
-				SPDLOG_WARN("Skipping door {} (ID {}): could not create actor", params.name, params.id);
-				continue;
-			}
-
-			AddActor(actor);
-
-			++m_dynamicObjects;
-			SPDLOG_INFO("Adding actor from dynamic object {} at ({}, {}, {})", params.name,
-				translation.x, translation.y, translation.z);
-
+		if (!actor)
+		{
+			SPDLOG_WARN("Dynamic object {} (ID {}) has no usable model or transform", name, objectID);
 		}
 		else
 		{
-			SPDLOG_WARN("Failed to load actor definition for dynamic object {}", params.name);
+			entt::handle entity = actor ? AddActor(actor) : m_scene->CreateEntity(displayName);
+			entity.emplace<DynamicObjectComponent>(objectID, objectType);
+
+			++m_dynamicObjects;
 		}
-
-		/*glm::vec3 scale;
-		glm::quat rotation;
-		glm::vec3 pos;
-		glm::vec3 skew;
-		glm::vec4 perspective;
-		glm::decompose(params.transform, scale, rotation, pos, skew, perspective);
-
-		gen_plac->SetPosition(pos);
-		gen_plac->SetRotation(glm::eulerAngles(rotation));
-		gen_plac->SetScale(params.scale * scale);
-		gen_plac->SetName(params.name + "_ACTORDEF");
-
-
-		LoadModelInst(gen_plac);*/
 	}
+
+	m_dynamicObjectsLoaded = true;
 }
 
 void ZoneResourceManager::LoadGlobalLoadFile()
@@ -547,7 +530,7 @@ void ZoneResourceManager::LoadGlobalChr()
 
 void ZoneResourceManager::Clear()
 {
-	m_doorsLoaded = false;
+	m_dynamicObjectsLoaded = false;
 	m_loaded = false;
 
 	global_load_assets.clear();
@@ -1116,7 +1099,7 @@ void ZoneResourceManager::AddFace(const glm::vec3& v1, const glm::vec3& v2, cons
 	}
 }
 
-void ZoneResourceManager::AddActor(const eqg::ActorPtr& actor)
+entt::handle ZoneResourceManager::AddActor(const eqg::ActorPtr& actor)
 {
 	entt::handle entity = m_scene->CreateEntity(actor->GetActorName());
 
@@ -1167,6 +1150,7 @@ void ZoneResourceManager::AddActor(const eqg::ActorPtr& actor)
 	}
 
 	m_actors.emplace(actor.get(), entity);
+	return entity;
 }
 
 void ZoneResourceManager::RemoveActor(const eqg::ActorPtr& actor)
