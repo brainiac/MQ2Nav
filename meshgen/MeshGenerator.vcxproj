@@ -14,6 +14,7 @@
     <ClCompile Include="..\dependencies\im3d\im3d.cpp" />
     <ClCompile Include="ArchiveBrowserPanel.cpp" />
     <ClCompile Include="AreaVolumeRenderSystem.cpp" />
+    <ClCompile Include="AtlasBrowserPanel.cpp" />
     <ClCompile Include="BitmapBrowserPanel.cpp" />
     <ClCompile Include="BackgroundTaskManager.cpp" />
     <ClCompile Include="Camera.cpp" />
@@ -80,6 +81,7 @@
     <ClInclude Include="..\dependencies\im3d\im3d_math.h" />
     <ClInclude Include="ArchiveBrowserPanel.h" />
     <ClInclude Include="AreaVolumeRenderSystem.h" />
+    <ClInclude Include="AtlasBrowserPanel.h" />
     <ClInclude Include="BitmapBrowserPanel.h" />
     <ClInclude Include="BackgroundTaskManager.h" />
     <ClInclude Include="Camera.h" />

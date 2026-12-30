@@ -22,6 +22,7 @@ void ImGui_ImplBgfx_InvalidateDeviceObjects();
 
 #define BGFX_IMGUI_FLAGS_NONE                0x00
 #define BGFX_IMGUI_FLAGS_ALPHA_BLEND         0x01
+#define BGFX_IMGUI_FLAGS_POINT_SAMPLE        0x02
 
 namespace ImGui
 {

@@ -63,6 +63,7 @@ public:
 	bool BuildScene(Scene& scene);
 	void LogTextureUsage(const char* phase) const;
 	const TerrainBuffers* PrepareTerrainBuffers();
+	const std::vector<MGTerrainTilePtr>& GetTerrainTiles() const { return m_terrainTiles; }
 	const TerrainBuffers* GetTerrainBuffers() const { return m_terrainBuffers.get(); }
 
 private:

@@ -419,7 +419,7 @@ static std::vector<uint8_t> DecodeTerrainMap(eqg::Archive* archive, const std::s
 	// Adjacent tiles sample the same endpoint on opposite sides of the map.
 	if (wrapEdges)
 	{
-		constexpr int stride = TerrainTexSize * 4;
+		const int stride = TerrainTexSize * 4;
 
 		for (int y = 0; y < TerrainTexSize - 1; ++y)
 		{

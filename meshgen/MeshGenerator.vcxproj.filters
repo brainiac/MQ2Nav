@@ -215,6 +215,9 @@
     <ClCompile Include="ArchiveBrowserPanel.cpp">
       <Filter>Source Files\panels</Filter>
     </ClCompile>
+    <ClCompile Include="AtlasBrowserPanel.cpp">
+      <Filter>Source Files\panels</Filter>
+    </ClCompile>
     <ClCompile Include="BitmapBrowserPanel.cpp">
       <Filter>Source Files\panels</Filter>
     </ClCompile>
@@ -425,6 +428,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="ArchiveBrowserPanel.h">
+      <Filter>Header Files\panels</Filter>
+    </ClInclude>
+    <ClInclude Include="AtlasBrowserPanel.h">
       <Filter>Header Files\panels</Filter>
     </ClInclude>
     <ClInclude Include="BitmapBrowserPanel.h">

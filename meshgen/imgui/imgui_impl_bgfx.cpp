@@ -183,6 +183,7 @@ void ImGui_ImplBgfx_RenderDrawLists(ImDrawData* draw_data)
 				uint64_t state = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_MSAA;
 
 				bgfx::TextureHandle th = BGFX_INVALID_HANDLE;
+				uint32_t samplerFlags = UINT32_MAX;
 				bgfx::ProgramHandle program = s_program;
 
 				const ImTextureID texId = cmd->GetTexID();
@@ -196,6 +197,8 @@ void ImGui_ImplBgfx_RenderDrawLists(ImDrawData* draw_data)
 						: BGFX_STATE_NONE;
 
 					th = tex.handle;
+					if (tex.flags & BGFX_IMGUI_FLAGS_POINT_SAMPLE)
+						samplerFlags = BGFX_SAMPLER_POINT | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
 
 					if (tex.mip != 0)
 					{
@@ -224,7 +227,7 @@ void ImGui_ImplBgfx_RenderDrawLists(ImDrawData* draw_data)
 					encoder->setScissor(xx, yy, uint16_t(bx::min(clipRect.z, 65535.0f) - xx) , uint16_t(bx::min(clipRect.w, 65535.0f) - yy));
 
 					encoder->setState(state);
-					encoder->setTexture(0, s_tex, th);
+					encoder->setTexture(0, s_tex, th, samplerFlags);
 					encoder->setVertexBuffer(0, &tvb, cmd->VtxOffset, numVertices);
 					encoder->setIndexBuffer(&tib, cmd->IdxOffset, cmd->ElemCount);
 					encoder->submit(s_viewId, program);

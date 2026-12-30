@@ -9,6 +9,7 @@
 #include "meshgen/Application.h"
 #include "meshgen/ArchiveBrowserPanel.h"
 #include "meshgen/BackgroundTaskManager.h"
+#include "meshgen/AtlasBrowserPanel.h"
 #include "meshgen/BitmapBrowserPanel.h"
 #include "meshgen/ConsolePanel.h"
 #include "meshgen/MaterialBrowserPanel.h"
@@ -57,6 +58,7 @@ void Editor::OnInit()
 	m_panelManager->AddPanel<ViewPanel>(this);
 	m_panelManager->AddPanel<ToolsPanel>(this);
 	m_panelManager->AddPanel<ArchiveBrowserPanel>(this);
+	m_panelManager->AddPanel<AtlasBrowserPanel>();
 	m_panelManager->AddPanel<BitmapBrowserPanel>(this);
 	m_panelManager->AddPanel<ResourceStatsPanel>();
 	m_panelManager->AddPanel<MaterialBrowserPanel>(this);
@@ -73,6 +75,7 @@ void Editor::OnInit()
 			{.panelName = "Scene Objects", .dockName = "LeftPane", .open = true },
 			{.panelName = "Archive Browser", .dockName = "LeftPane", .open = false },
 			{.panelName = "Material Browser", .dockName = "LeftPane", .open = false },
+			{.panelName = "Atlas Browser", .dockName = "LeftPane", .open = false },
 			{.panelName = "Bitmap Browser", .dockName = "LeftPane", .open = false },
 			{.panelName = "Resource Stats", .dockName = "LeftPane", .open = false },
 			{.panelName = "Console Log", .dockName = "BottomPane", .open = true },
