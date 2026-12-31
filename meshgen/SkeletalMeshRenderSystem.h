@@ -55,6 +55,7 @@ private:
 	{
 		eqg::HierarchicalModelDefinition* definition = nullptr;
 		std::vector<glm::mat4> transforms;
+		std::vector<entt::entity> diagnosticEntities;
 		std::vector<MGHierarchicalModel*> models;
 	};
 	std::unordered_map<eqg::HierarchicalModelDefinition*, RenderBatch> m_batches;

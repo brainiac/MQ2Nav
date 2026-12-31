@@ -3,6 +3,7 @@
 //
 
 #include "meshgen/ZoneResourceManager.h"
+
 #include "meshgen/ApplicationConfig.h"
 #include "meshgen/EQComponents.h"
 #include "meshgen/GeometryUtils.h"
@@ -315,10 +316,35 @@ bool ZoneResourceManager::BuildCollisionMesh(ZoneCollisionMesh& collisionMesh)
 	{
 		entt::handle handle{ m_scene->GetRegistry(), entity };
 
-		if (auto* door = handle.try_get<DynamicObjectComponent>(); door && !door->IsStationary())
-			continue;
+		ObjectDiagnostics* diagnostics = g_config.IsAutomation() ? handle.try_get<ObjectDiagnostics>() : nullptr;
+		if (DynamicObjectComponent* object = handle.try_get<DynamicObjectComponent>(); object && !object->IsStationary())
+		{
+			if (diagnostics)
+			{
+				// Probe excluded geometry without ever adding it to the real collision mesh.
+				ZoneCollisionMesh probe;
 
+				if (collisionMesh.m_maxExtentsSet)
+				{
+					probe.m_maxExtentsSet = true;
+					probe.m_maxExtents = collisionMesh.m_maxExtents;
+				}
+
+				probe.addActor(handle, actor.actor.get());
+				diagnostics->probeTriangles = probe.getTriCount();
+			}
+
+			continue;
+		}
+
+		const int before = collisionMesh.getTriCount();
 		collisionMesh.addActor(handle, actor.actor.get());
+
+		if (diagnostics)
+		{
+			diagnostics->admitted = true;
+			diagnostics->triangles = collisionMesh.getTriCount() - before;
+		}
 	}
 
 	bool result = collisionMesh.finalize();
@@ -433,6 +459,11 @@ void ZoneResourceManager::LoadDynamicObjects()
 		{
 			entt::handle entity = actor ? AddActor(actor) : m_scene->CreateEntity(displayName);
 			entity.emplace<DynamicObjectComponent>(objectID, objectType);
+
+			if (g_config.IsAutomation())
+			{
+				[[maybe_unused]] auto& obj = entity.emplace<ObjectDiagnostics>();
+			}
 
 			++m_dynamicObjects;
 		}

@@ -41,6 +41,16 @@ struct DynamicObjectComponent
 	}
 };
 
+// Only attached to objects in dedicated automation sessions.
+struct ObjectDiagnostics
+{
+	int triangles = 0;
+	int probeTriangles = 0;
+	bool admitted = false;
+	bool submitted = false;
+	bool outlined = false;
+};
+
 struct CollisionComponent
 {
 	eqg::SimpleModelPtr collisionModel;

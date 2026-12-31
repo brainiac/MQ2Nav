@@ -227,15 +227,15 @@ void RenderBatchManager::SetActivePointLights(const ActivePointLights* lights)
 	}
 }
 
-void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const MaterialBatch& batch, bgfx::VertexBufferHandle vertexBuffer, bgfx::IndexBufferHandle indexBuffer)
+bool RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const MaterialBatch& batch, bgfx::VertexBufferHandle vertexBuffer, bgfx::IndexBufferHandle indexBuffer)
 {
 	if (batch.indexCount == 0)
-		return;
+		return false;
 
 	// Invisible surfaces only draw as an overlay when enabled. the shader would discard them anyway.
 	bool isInvisible = !batch.material || batch.material->IsTransparent();
 	if (isInvisible && !m_renderManager->GetDrawInvisibleWalls())
-		return;
+		return false;
 
 	// Detail palette passes fade with the camera's horizontal manhattan distance to the batch bounds,
 	// reaching zero at 600 units and never exceeding 160/255.
@@ -250,7 +250,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		float dz = std::max({ 0.0f, boundsMin.z - camera.z, camera.z - boundsMax.z });
 		detailAlpha = std::min(1.0f - (dx + dz) / 600.0f, 160.0f / 255.0f);
 		if (detailAlpha <= 0.0f)
-			return;
+			return false;
 	}
 
 	bgfx::Encoder* encoder = bgfx::begin();
@@ -401,7 +401,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA
 			| BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW);
 		encoder->submit(View_Default, m_detailPaletteProgram);
-		return;
+		return true;
 	}
 
 	if (isTransparent)
@@ -414,7 +414,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		encoder->setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_ALPHA
 			| BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_CULL_CW);
 		encoder->submit(View_OverlayWalls, m_program);
-		return;
+		return true;
 	}
 
 	encoder->setState(state);
@@ -430,6 +430,7 @@ void RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 	{
 		encoder->submit(View_Default, isRegionTerrain ? m_regionTerrainProgram : m_program);
 	}
+	return true;
 }
 
 void RenderBatchManager::RenderTerrainTile(const MGTerrainTile& tile, const TerrainBuffers& buffers)

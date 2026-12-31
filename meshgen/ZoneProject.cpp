@@ -6,6 +6,7 @@
 #include "meshgen/ApplicationConfig.h"
 #include "meshgen/BackgroundTaskManager.h"
 #include "meshgen/ChunkyTriMesh.h"
+#include "meshgen/Components.h"
 #include "meshgen/Editor.h"
 #include "meshgen/NavMeshBuilder.h"
 #include "meshgen/Scene.h"
@@ -14,13 +15,13 @@
 #include "meshgen/ZoneResourceManager.h"
 #include "common/Formatters.h"
 #include "common/NavMeshData.h"
+
+#include "glm/gtc/type_ptr.hpp"
 #include "Recast.h"
+#include "spdlog/spdlog.h"
+#include "taskflow/taskflow.hpp"
 
 #include <algorithm>
-#include <glm/gtc/type_ptr.hpp>
-#include <spdlog/spdlog.h>
-#include <taskflow/taskflow.hpp>
-
 
 NavMeshProject::NavMeshProject(Editor* editor, std::string_view shortName)
 	: m_editor(editor)
@@ -191,9 +192,9 @@ ZoneProject::ZoneProject(Editor* editor, const std::string& name)
 	m_renderManager->SetRegistry(&m_scene->GetRegistry());
 
 	std::string eqPath = g_config.GetEverquestPath();
-	std::string outputPath = g_config.GetOutputPath();
+	std::string navResourcesPath = g_config.GetNavResourcesPath();
 
-	m_resourceMgr = std::make_unique<ZoneResourceManager>(m_zoneShortName, eqPath, outputPath, m_scene);
+	m_resourceMgr = std::make_unique<ZoneResourceManager>(m_zoneShortName, eqPath, navResourcesPath, m_scene);
 
 	m_collisionMesh = std::make_shared<ZoneCollisionMesh>();
 
@@ -204,6 +205,22 @@ ZoneProject::ZoneProject(Editor* editor, const std::string& name)
 ZoneProject::~ZoneProject()
 {
 	OnShutdown();
+}
+
+void ZoneProject::SetEntityVisible(entt::entity entity, bool visible)
+{
+	entt::registry& registry = m_scene->GetRegistry();
+
+	if (visible)
+	{
+		registry.remove<HiddenComponent>(entity);
+	}
+	else
+	{
+		registry.get_or_emplace<HiddenComponent>(entity);
+	}
+
+	m_renderManager->InvalidateScene();
 }
 
 void ZoneProject::OnUpdate(float timeStep)
@@ -266,6 +283,13 @@ void ZoneProject::OnLoadZoneComplete(bool success, const ResultState& result)
 	}
 	else
 	{
+		if (g_config.IsAutomation())
+		{
+			SPDLOG_ERROR("Zone load failed: {}", result.message);
+			Application::Get().Quit();
+			return;
+		}
+
 		if (result.phase == TaskPhase::LoadNavMesh)
 		{
 			m_editor->ShowNotificationDialog("Failed to load navmesh", result.message);

@@ -114,20 +114,10 @@ void Editor::OnInit()
 
 	// Parse arguments and see if we have something to load right away
 	const auto& arguments = Application::Get().GetArgs();
-	if (arguments.size() > 1)
-	{
-		std::string startingZone = arguments[1];
-
-		if (!startingZone.empty())
-		{
-			// Open new project with this starting zone
-			OpenProject(startingZone, true);
-		}
-	}
+	if (arguments.size() > 1 && !arguments[1].empty())
+		OpenProject(arguments[1], !g_config.IsAutomation());
 	else
-	{
 		CreateEmptyProject();
-	}
 }
 
 void Editor::OnShutdown()
@@ -153,7 +143,8 @@ void Editor::OnUpdate(float timeStep)
 		simIter++;
 	}
 
-	UpdateCamera(timeStep);
+	if (!g_config.IsAutomation())
+		UpdateCamera(timeStep);
 
 	m_project->OnUpdate(timeStep);
 
@@ -1295,6 +1286,16 @@ void Editor::CloseProject()
 void Editor::OnProjectLoaded(const std::shared_ptr<ZoneProject>& project)
 {
 	SetProject(project);
+
+	if (g_config.IsAutomation())
+	{
+		auto* render = m_project->GetRenderManager().get();
+		render->SetGeometryRenderMode(GeometryRenderMode::Models);
+		render->SetDrawGrid(false);
+		render->SetDrawPointLights(false);
+		render->SetDrawAreaVolumes(false);
+		render->SetDrawInvisibleWalls(false);
+	}
 
 	// Reset the camera
 	const glm::vec3& bmin = m_project->GetMeshBoundsMin();

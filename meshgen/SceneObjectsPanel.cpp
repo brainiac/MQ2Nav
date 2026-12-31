@@ -388,12 +388,7 @@ void SceneObjectsPanel::DrawEntityRow(const entt::handle& entity, float distance
 		ImGui::BeginDisabled(entity.any_of<DynamicObjectComponent>() && !entity.any_of<ActorComponent>());
 		if (ImGui::Button(icon, ImVec2(18, 18)))
 		{
-			if (isHidden)
-				entity.erase<HiddenComponent>();
-			else
-				entity.emplace<HiddenComponent>();
-
-			m_project->GetRenderManager()->InvalidateScene();
+			m_project->SetEntityVisible(entity.entity(), isHidden);
 		}
 		ImGui::EndDisabled();
 

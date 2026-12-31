@@ -67,7 +67,7 @@ public:
 	RenderBatchManager(ZoneRenderManager* renderManager);
 	~RenderBatchManager();
 
-	void RenderMaterialBatch(const glm::mat4& worldMtx, const MaterialBatch& batch,
+	bool RenderMaterialBatch(const glm::mat4& worldMtx, const MaterialBatch& batch,
 		bgfx::VertexBufferHandle vertexBuffer, bgfx::IndexBufferHandle indexBuffer);
 
 	// Draws an EQG terrain tile: one pass per ecosystem, the first opaque and the rest alpha blended over it.

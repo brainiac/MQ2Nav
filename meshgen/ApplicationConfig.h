@@ -22,6 +22,7 @@ public:
 	~ApplicationConfig();
 
 	void Initialize();
+	void InitializeAutomation(const char* runPath, const char* eqPath, const char* resourcesPath);
 
 	const std::string& GetExecutablePath() const { return m_exePath; }
 	const std::string& GetSettingsFileName() const { return m_settingsFile; }
@@ -35,13 +36,16 @@ public:
 
 	bool IsMacroQuestPathValid() const { return m_mqPathValid; }
 
+	bool IsAutomation() const { return m_automation; }
+
 	// These paths are based on MacroQuest.ini settings found in the MacroQuest folder.
 	// If we didn't find a MacroQuest.ini then we use the defaults.
 	const std::string& GetResourcesPath() const { return m_resourcesPath; }
+	std::string GetNavResourcesPath() const;
 	const std::string& GetLogsPath() const { return m_logsPath; }
 	const std::string& GetConfigPath() const { return m_configPath; }
 
-	// This is the path to the mesh directory. It is relative to the resources path
+	// This is where meshes will be written to
 	const std::string& GetOutputPath() const { return m_outputPath; }
 
 	bool SelectEverquestPath();
@@ -90,6 +94,7 @@ private:
 	std::string m_logsPath;
 	std::string m_configPath;
 	bool m_mqPathValid = false;
+	bool m_automation = false;
 
 	glm::ivec4 m_savedDimensions;
 	bool m_useMaxExtents = true;

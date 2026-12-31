@@ -61,6 +61,7 @@ private:
 	{
 		eqg::SimpleModelDefinition* definition = nullptr;
 		std::vector<glm::mat4> transforms;
+		std::vector<entt::entity> diagnosticEntities;
 		MGSimpleModel* geometry = nullptr;
 
 		// Cached point light assignments per model (parallel to transforms)

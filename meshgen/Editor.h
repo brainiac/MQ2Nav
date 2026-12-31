@@ -36,6 +36,8 @@ public:
 	Editor();
 	~Editor();
 
+	void OpenProject(const std::string& name, bool loadMesh);
+
 	void OnInit();
 	void OnShutdown();
 
@@ -78,7 +80,7 @@ private:
 	void ShowImportExportSettingsDialog(bool import);
 
 	void CreateEmptyProject();
-	void OpenProject(const std::string& name, bool loadMesh);
+
 	void CloseProject();
 
 	void SetProject(const std::shared_ptr<ZoneProject>& zoneProject);

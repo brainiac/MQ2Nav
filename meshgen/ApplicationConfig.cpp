@@ -79,6 +79,11 @@ static bool InitDirectory(std::string& strPathToInit, const std::string& strIniK
 	return false;
 }
 
+std::string ApplicationConfig::GetNavResourcesPath() const
+{
+	return (fs::path(m_resourcesPath) / "MQ2Nav").lexically_normal().string();
+}
+
 void ApplicationConfig::SetMacroQuestPath(const std::string& macroquestPath)
 {
 	if (m_mqPath == macroquestPath)
@@ -121,7 +126,7 @@ void ApplicationConfig::SetMacroQuestPath(const std::string& macroquestPath)
 		m_logsPath = (fs::path(m_mqPath) / "Logs").lexically_normal().string();
 	}
 
-	m_outputPath = (fs::path(m_resourcesPath) / "MQ2Nav").lexically_normal().string();
+	m_outputPath = GetNavResourcesPath();
 
 	mq::WritePrivateProfileString("General", "MacroQuestPath", m_mqPath.c_str(), m_settingsFile);
 }
@@ -320,6 +325,8 @@ std::string ApplicationConfig::GetLongNameForShortName(const std::string& shortN
 
 void ApplicationConfig::Initialize()
 {
+	m_automation = false;
+
 	// Construct the path to the ini file
 	char fullPath[MAX_PATH] = { 0 };
 	GetModuleFileNameA(nullptr, fullPath, MAX_PATH);
@@ -408,6 +415,20 @@ void ApplicationConfig::Initialize()
 	int w = mq::GetPrivateProfileInt("Window", "Height", 0, m_settingsFile);
 	m_savedDimensions = glm::ivec4(x, y, z, w);
 
+	m_mapsLoaded = LoadZones();
+}
+
+void ApplicationConfig::InitializeAutomation(const char* runPath, const char* eqPath, const char* resourcesPath)
+{
+	m_automation = true;
+
+	// Never run interactive path discovery or migrate the user's INI in a test session.
+	m_exePath = fs::current_path().string();
+	m_configPath = m_logsPath = m_outputPath = runPath;
+	m_settingsFile = (fs::path(runPath) / "MeshGenerator.ini").string();
+	m_everquestPath = eqPath;
+	m_resourcesPath = resourcesPath;
+	m_savedDimensions = { 32, 32, 960, 540 };
 	m_mapsLoaded = LoadZones();
 }
 

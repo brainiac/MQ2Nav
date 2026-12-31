@@ -5,6 +5,7 @@
 #include "pch.h"
 #include "StaticMeshRenderSystem.h"
 
+#include "meshgen/ApplicationConfig.h"
 #include "meshgen/Components.h"
 #include "meshgen/EQComponents.h"
 #include "meshgen/Entity.h"
@@ -241,6 +242,12 @@ void StaticMeshRenderSystem::RebuildRenderData()
 			batch.transforms.push_back(worldMatrix);
 			if (!batch.geometry)
 				batch.geometry = meshComp.model;
+
+			if (g_config.IsAutomation())
+			{
+				batch.diagnosticEntities.push_back(entity);
+			}
+
 			++meshCount;
 		}
 		SPDLOG_DEBUG("StaticMeshRenderSystem: Collected {} static mesh entities in {} batches", meshCount, m_batches.size());
@@ -443,8 +450,14 @@ void StaticMeshRenderSystem::Render()
 				if (matBatch.indexCount == 0)
 					continue;
 
-				batchMgr->RenderMaterialBatch(transform, matBatch,
+				const bool submitted = batchMgr->RenderMaterialBatch(transform, matBatch,
 					model->GetVertexBuffer(), model->GetIndexBuffer());
+
+				if (submitted && !batch.diagnosticEntities.empty())
+				{
+					if (ObjectDiagnostics* diagnostics = m_registry->try_get<ObjectDiagnostics>(batch.diagnosticEntities[i]))
+						diagnostics->submitted = true;
+				}
 			}
 		}
 	}

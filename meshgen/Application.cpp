@@ -3,6 +3,9 @@
 //
 
 #include "meshgen/Application.h"
+#include "meshgen/ApplicationConfig.h"
+#include "meshgen/Automation.h"
+#include "meshgen/ZoneProject.h"
 #include "meshgen/BackgroundTaskManager.h"
 #include "meshgen/Editor.h"
 #include "meshgen/Logging.h"
@@ -12,6 +15,7 @@
 #include "meshgen/ZonePicker.h"
 #include "eqglib/world_clock.h"
 #include "mq/base/Color.h"
+#include "mq/base/String.h"
 
 #include "imgui/fonts/IconsLucide.h"
 #include "imgui/fonts/IconsLucide.h_lucide.ttf.h"
@@ -47,7 +51,10 @@ static std::thread::id main_thread_id;
 Application::Application()
 {
 	Logging::Initialize();
-	g_config.Initialize();
+
+	if (!g_config.IsAutomation())
+		g_config.Initialize();
+
 	Logging::InitSecondStage(this);
 
 	instance = this;
@@ -90,6 +97,30 @@ bool Application::IsMainThread()
 
 int Application::Run(int argc, const char* const* argv)
 {
+	if (argc > 1 && mq::string_equals(argv[1], "--automation"))
+	{
+		if (argc != 6)
+			return 2;
+
+		const std::string_view zoneName = argv[2];
+		const char* sessionPath = argv[3];
+		const char* everquestPath = argv[4];
+		const char* resourcesPath = argv[5];
+
+		// The launcher supplies a fresh, absolute session directory and read-only inputs.
+		if (!fs::path(sessionPath).is_absolute()
+			|| !fs::is_directory(everquestPath)
+			|| !fs::is_directory(fs::path(resourcesPath) / "MQ2Nav")
+			|| zoneName.empty()
+			|| zoneName.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string_view::npos
+			|| !fs::create_directory(sessionPath))
+		{
+			return 2;
+		}
+
+		g_config.InitializeAutomation(sessionPath, everquestPath, resourcesPath);
+	}
+
 	Application app;
 
 	if (!app.Initialize(argc, argv))
@@ -103,20 +134,27 @@ int Application::Run(int argc, const char* const* argv)
 			break;
 	}
 
-	return app.Shutdown();
+	// Automation mode fails if the zone was not loaded successfully.
+	const bool failed = g_config.IsAutomation() && !app.m_editor->GetProject()->IsZoneLoaded();
+
+	return app.Shutdown() || failed;
 }
 
 bool Application::Initialize(int32_t argc, const char* const* argv)
 {
-	if (!InitSystem())
-		return false;
-
-	for (int i = 0; i < argc; ++i)
+	if (g_config.IsAutomation())
 	{
-		m_args.push_back(argv[i]);
+		const char* executablePath = argv[0];
+		const char* zoneName = argv[2];
+
+		m_args = { executablePath, zoneName };
+	}
+	else
+	{
+		m_args.assign(argv, argv + argc);
 	}
 
-	return true;
+	return InitSystem();
 }
 
 bool Application::InitSystem()
@@ -134,14 +172,22 @@ bool Application::InitSystem()
 	}
 
 	// Setup window
-	SDL_WindowFlags window_flags = static_cast<SDL_WindowFlags>(SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+	SDL_WindowFlags window_flags = static_cast<SDL_WindowFlags>(g_config.IsAutomation() ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	m_window = SDL_CreateWindow("MacroQuest NavMesh Generator", m_windowRect.x, m_windowRect.y, m_windowRect.z, m_windowRect.w, window_flags);
 	if (m_window == nullptr)
 	{
 		char szMessage[256];
 		sprintf_s(szMessage, "Error: SDL_CreateWindow(): %s", SDL_GetError());
 
-		::MessageBoxA(nullptr, szMessage, "Error Starting Engine", MB_OK | MB_ICONERROR);
+		if (g_config.IsAutomation())
+		{
+			SPDLOG_ERROR("{}", szMessage);
+		}
+		else
+		{
+			::MessageBoxA(nullptr, szMessage, "Error Starting Engine", MB_OK | MB_ICONERROR);
+		}
+
 		return false;
 	}
 
@@ -170,6 +216,17 @@ bool Application::InitSystem()
 
 	m_lastTime = SDL_GetTicks64();
 	m_time = 0.0f;
+
+	// Initializez the automation engine
+	if (g_config.IsAutomation())
+	{
+		auto& camera = m_editor->GetCamera();
+		camera.SetViewportSize(m_windowRect.z, m_windowRect.w);
+		camera.SetPosition(glm::vec3(0));
+		camera.SetYaw(-45);
+		m_automation = std::make_unique<Automation>();
+		m_automation->Start();
+	}
 
 	m_editor->OnInit();
 
@@ -240,6 +297,7 @@ void Application::InitImGui()
 
 int Application::Shutdown()
 {
+	m_automation.reset();
 	m_backgroundTaskManager->Stop();
 	m_editor->OnShutdown();
 
@@ -258,6 +316,10 @@ bool Application::Update()
 	// Update our timestep
 	uint64_t time = SDL_GetTicks64();
 	uint64_t deltaTime = time - m_lastTime;
+
+	if (g_config.IsAutomation())
+		deltaTime = 0;
+
 	m_timeStep = deltaTime / 1000.0f;
 	m_lastTime = time;
 	m_time += m_timeStep;
@@ -271,11 +333,20 @@ bool Application::Update()
 	if (!HandleEvents())
 		return false;
 
+	if (g_config.IsAutomation())
+		m_editor->GetCamera().Update(0);
+
 	g_render->BeginFrame(m_timeStep, m_editor->GetCamera());
 
 	m_editor->OnUpdate(m_timeStep);
 
 	RenderImGui();
+
+	if (m_automation
+		&& !m_automation->Update(*m_editor, SDL_GetWindowFlags(m_window) & SDL_WINDOW_MINIMIZED))
+	{
+		Quit();
+	}
 
 	g_render->EndFrame();
 
@@ -297,6 +368,12 @@ bool Application::HandleEvents()
 	SDL_Event event;
 	while (SDL_PollEvent(&event))
 	{
+		if (g_config.IsAutomation()
+			&& event.type != SDL_QUIT && event.type != SDL_WINDOWEVENT)
+		{
+			continue;
+		}
+
 		ImGui_ImplSDL2_ProcessEvent(&event);
 
 		switch (event.type)
@@ -399,7 +476,10 @@ void Application::RenderImGui()
 {
 	g_render->BeginImGui(m_timeStep, m_editor->GetCamera());
 
-	m_editor->OnImGuiRender();
+	if (!g_config.IsAutomation())
+	{
+		m_editor->OnImGuiRender();
+	}
 }
 
 //----------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 #include "pch.h"
 #include "RenderManager.h"
 
+#include "meshgen/ApplicationConfig.h"
 #include "meshgen/Camera.h"
 #include "meshgen/CommonShaders.h"
 #include "meshgen/Logging.h"
@@ -11,16 +12,18 @@
 #include "imgui/imgui_impl.h"
 #include "imgui/imanim/im_anim.h"
 
-#include <bx/file.h>
-#include <bx/pixelformat.h>
-#include <bgfx/bgfx.h>
-#include <bimg/bimg.h>
-#include <glm/ext/matrix_projection.hpp>
-#include <glm/gtc/type_ptr.inl>
-#include <im3d/im3d.h>
-#include <im3d/im3d_math.h>
-#include <spdlog/spdlog.h>
-#include <SDL2/SDL_syswm.h>
+#include "bx/file.h"
+#include "bx/pixelformat.h"
+#include "bgfx/bgfx.h"
+#include "bimg/bimg.h"
+#include "glm/ext/matrix_projection.hpp"
+#include "glm/gtc/type_ptr.inl"
+#include "im3d/im3d.h"
+#include "im3d/im3d_math.h"
+#include "spdlog/spdlog.h"
+#include "SDL2/SDL_syswm.h"
+
+#include <atomic>
 
 //============================================================================
 
@@ -107,9 +110,30 @@ public:
 
 	void cacheWrite(uint64_t _id, const void* _data, uint32_t _size) override {}
 
+	std::atomic<int> captureResult{ 0 };
+
 	void screenShot(const char* _filePath, uint32_t _width, uint32_t _height, uint32_t _pitch, const void* _data,
 		uint32_t _size, bool _yflip) override
 	{
+		if (g_config.IsAutomation())
+		{
+			bx::FileWriter writer;
+			bx::Error error;
+
+			if (bx::open(&writer, _filePath))
+			{
+				bimg::imageWritePng(&writer, _width, _height, _pitch, _data, bimg::TextureFormat::BGRA8, _yflip, &error);
+				bx::close(&writer);
+				captureResult = error.isOk() ? 1 : -1;
+			}
+			else
+			{
+				captureResult = -1;
+			}
+
+			return;
+		}
+
 		const int32_t len = bx::strLen(_filePath) + 5;
 		char* filePath = (char*)alloca(len);
 		bx::strCopy(filePath, len, _filePath);
@@ -173,7 +197,11 @@ bool RenderManager::Initialize(int width, int height, SDL_Window* window)
 		char szMessage[256];
 		sprintf_s(szMessage, "Error: bgfx::init() failed");
 
-		::MessageBoxA(nullptr, szMessage, "Error Starting Engine", MB_OK | MB_ICONERROR);
+		if (g_config.IsAutomation())
+			SPDLOG_ERROR("{}", szMessage);
+		else
+			::MessageBoxA(nullptr, szMessage, "Error Starting Engine", MB_OK | MB_ICONERROR);
+
 		return false;
 	}
 
@@ -234,6 +262,17 @@ void RenderManager::BeginFrame(float timeDelta, const Camera& camera)
 		bgfx::setViewTransform(view, glm::value_ptr(viewMtx), glm::value_ptr(projMtx));
 		bgfx::touch(view);
 	}
+}
+
+void RenderManager::Capture(const char* path)
+{
+	m_callback->captureResult = 0;
+	bgfx::requestScreenShot(BGFX_INVALID_HANDLE, path);
+}
+
+int RenderManager::CaptureResult() const
+{
+	return m_callback->captureResult.load();
 }
 
 void RenderManager::EndFrame()

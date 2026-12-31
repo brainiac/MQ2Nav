@@ -29,6 +29,9 @@ public:
 	void SetViewport(const glm::ivec2& origin, const glm::ivec2& size);
 	void SetWindowSize(int width, int height);
 
+	void Capture(const char* path);
+	int CaptureResult() const;
+
 private:
 	void Im3D_NewFrame(float timeDelta, const Camera& camera);
 	void Im3D_DrawText();

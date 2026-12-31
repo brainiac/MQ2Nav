@@ -2,7 +2,9 @@
 
 #include "common/NavMeshData.h"
 
-#include <taskflow/taskflow.hpp>
+#include "entt/entity/fwd.hpp"
+#include "taskflow/taskflow.hpp"
+
 #include <mutex>
 #include <optional>
 #include <string_view>
@@ -167,6 +169,7 @@ public:
 
 	// Utilities
 	bool RaycastMesh(const glm::vec3& src, const glm::vec3& dest, float& tMin);
+	void SetEntityVisible(entt::entity entity, bool visible);
 
 private:
 	bool LoadZoneData();  // Load zone data from EQ folder

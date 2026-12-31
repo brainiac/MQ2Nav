@@ -135,6 +135,9 @@ void SelectionManager::RenderSelection(float timeStep)
 			boxSize = std::max(boxSize, 3.0f);
 		}
 
+		if (ObjectDiagnostics* diagnostics = m_registry->try_get<ObjectDiagnostics>(entity))
+			diagnostics->outlined = true;
+
 		// If we have a valid bounding box, use it to size the selection box
 
 		if (boundingBox.valid())

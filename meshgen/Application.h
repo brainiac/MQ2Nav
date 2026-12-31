@@ -16,6 +16,7 @@
 #include <mutex>
 #include <string>
 
+class Automation;
 class BackgroundTaskManager;
 class Editor;
 
@@ -82,5 +83,5 @@ private:
 	iam_context*      m_iam_context = nullptr;
 
 	std::unique_ptr<Editor> m_editor;
-
+	std::unique_ptr<Automation> m_automation;
 };
