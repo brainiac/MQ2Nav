@@ -33,7 +33,6 @@
 #include "imgui/fonts/IconsLucide.h"
 #include "imgui/fonts/IconsMaterialDesign.h"
 #include "imgui/imgui_internal.h"
-#include "imgui/imgui_stacklayout.h"
 #include "imgui/ImGuiUtils.h"
 #include "imgui/scoped_helpers.h"
 
@@ -111,6 +110,8 @@ void Editor::OnInit()
 
 	m_meshTool = std::make_unique<NavMeshTool>();
 	m_zonePicker = std::make_unique<ZonePicker>();
+	if (g_config.IsAutomation())
+		m_zonePicker->Close();
 
 	// Parse arguments and see if we have something to load right away
 	const auto& arguments = Application::Get().GetArgs();
@@ -126,6 +127,30 @@ void Editor::OnShutdown()
 
 	m_panelManager->Shutdown();
 	m_zonePicker.reset();
+}
+
+void Editor::PrepareFrame(float cameraTimeStep)
+{
+	// Set the projection before rendering, even on frames that skip ImGui panels.
+	if (g_config.RenderSceneBehindPanels())
+	{
+		const glm::ivec2 size = Application::Get().GetWindowSize();
+		SetViewport({ 0, 0, size.x, size.y });
+	}
+
+	if (g_config.IsAutomation())
+	{
+		if (Application::Get().AcceptsUserInput())
+		{
+			UpdateCamera(cameraTimeStep);
+		}
+		else
+		{
+			m_rotate = false;
+			m_camera.ClearKeyState();
+			m_camera.Update(0);
+		}
+	}
 }
 
 void Editor::OnUpdate(float timeStep)
@@ -158,13 +183,15 @@ void Editor::OnImGuiRender()
 {
 	m_panelManager->PrepareDockSpace();
 
-	UI_UpdateViewport();
+	if (!g_config.RenderSceneBehindPanels())
+		UI_UpdateViewport();
 
 	UI_DrawMainMenuBar();
 	UI_DrawToolbar();
 	UI_DrawStatusBar();
 	
-	UI_DrawOverlayText();
+	if (!g_config.IsAutomation())
+		UI_DrawOverlayText();
 
 	UI_DrawZonePicker();
 
@@ -332,10 +359,17 @@ void Editor::UI_UpdateViewport()
 		viewportSize = centralNode->Size;
 	}
 
-	m_viewport = { viewportPos.x, viewportPos.y, viewportSize.x, viewportSize.y };
+	SetViewport({ viewportPos.x, viewportPos.y, viewportSize.x, viewportSize.y });
+}
 
-	m_camera.SetViewportSize(static_cast<uint32_t>(viewportSize.x), static_cast<uint32_t>(viewportSize.y));
-	g_render->SetViewport({ viewportPos.x, viewportPos.y }, { viewportSize.x, viewportSize.y });
+void Editor::SetViewport(const glm::ivec4& viewport)
+{
+	if (viewport.z <= 0 || viewport.w <= 0)
+		return;
+
+	m_viewport = viewport;
+	m_camera.SetViewportSize(viewport.z, viewport.w);
+	g_render->SetViewport({ viewport.x, viewport.y }, { viewport.z, viewport.w });
 }
 
 void Editor::UI_DrawMainMenuBar()
@@ -436,17 +470,16 @@ void Editor::UI_DrawMainMenuBar()
 
 static void ToolbarIconText(const char* text, const char* tooltip = nullptr, ImFont* font = nullptr, float fontSize = 20.0f)
 {
-	float cursorY = ImGui::GetCursorPosY();
-	ImGui::SetCursorPosY(3);
-
 	ImGui::PushFont(font ? font : LCIconFontLarge, fontSize);
+	const float textY = (ImGui::GetWindowHeight() - ImGui::GetTextLineHeight()) * 0.5f;
+	ImGui::SetCursorPosY(textY - ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset);
 	ImGui::Text("%s", text);
 	ImGui::PopFont();
 
 	if (tooltip)
 		ImGui::SetItemTooltip("%s", tooltip);
 
-	ImGui::SetCursorPosY(cursorY);
+	ImGui::SameLine();
 }
 
 static bool ToolbarButton(const char* text, const char* tooltip = nullptr, bool disabled = false, ImFont* font = nullptr,
@@ -467,8 +500,7 @@ static bool ToolbarButton(const char* text, const char* tooltip = nullptr, bool 
 	);
 
 	ImGui::BeginDisabled(disabled);
-	float cursorY = ImGui::GetCursorPosY();
-	ImGui::SetCursorPosY(3);
+	ImGui::SetCursorPosY((ImGui::GetWindowHeight() - buttonSize.y) * 0.5f);
 
 	bool pressed;
 
@@ -486,10 +518,12 @@ static bool ToolbarButton(const char* text, const char* tooltip = nullptr, bool 
 		ImGui::SetItemTooltip("%s", tooltip);
 	ImGui::EndDisabled();
 
-	ImGui::SetCursorPosY(cursorY);
+	ImGui::SameLine();
 
 	return pressed;
 }
+
+static constexpr float ToolbarSeparatorWidth = 9.0f;
 
 static void ToolbarSeparator(int adj = 0)
 {
@@ -499,7 +533,8 @@ static void ToolbarSeparator(int adj = 0)
 	float y1 = window->Rect().Min.y + adj;
 	float y2 = window->Rect().Max.y - 1 + adj;
 	const ImRect bb(ImVec2(window->DC.CursorPos.x + 4, y1), ImVec2(window->DC.CursorPos.x + 5.0f, y2));
-	ImGui::ItemSize(ImVec2(9.0, 1.0f));
+	ImGui::ItemSize(ImVec2(ToolbarSeparatorWidth, 1.0f));
+	ImGui::SameLine();
 
 	// Draw
 	window->DrawList->AddRectFilled(bb.Min, bb.Max, ImGui::GetColorU32(ImGuiCol_Separator));
@@ -536,7 +571,8 @@ void Editor::UI_DrawToolbar()
 			return;
 		}
 
-		ImGui::BeginHorizontal("##ToolbarHorizontal", ImVec2(ImGui::GetContentRegionAvail().x, height), 0.5f);
+		// Keep the old layout's ID scope for toolbar controls.
+		ImGui::PushID(static_cast<int>(ImGui::GetID("##ToolbarHorizontal")));
 
 		ImGuiWindow* window = ImGui::GetCurrentWindow();
 		const float window_border_size = window->WindowBorderSize;
@@ -558,7 +594,7 @@ void Editor::UI_DrawToolbar()
 	bool isBlocked = m_project->IsBusy();
 
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 0));
-	ImGui::Spring(0);
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetStyle().ItemSpacing.x);
 
 	{
 		//
@@ -750,9 +786,7 @@ void Editor::UI_DrawToolbar()
 		// Current Position
 		ToolbarIconText(ICON_MD_EXPLORE, "Camera position", mq::imgui::LargeTextFont);
 		{
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 4));
-
-			ImGui::SuspendLayout();
+			ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetFrameHeight()) * 0.5f);
 
 			glm::vec3 cameraPos = to_eq_coord(m_camera.GetPosition());
 			ImGui::SetNextItemWidth(240.0f);
@@ -760,19 +794,11 @@ void Editor::UI_DrawToolbar()
 			{
 				m_camera.SetPosition(from_eq_coord(cameraPos));
 			}
-
-			ImGui::ResumeLayout();
-
-			ImGui::PopStyleVar();
 		}
-
-		ImGui::Spring(0.75f);
 	}
 
-	ImGui::Spring(0);
 	ImGui::PopStyleVar(); // ItemSpacing
-
-	ImGui::EndHorizontal();
+	ImGui::PopID();
 	ImGui::End();
 }
 
@@ -813,8 +839,10 @@ void Editor::UI_DrawStatusBar()
 		return;
 	}
 
-	ImGui::BeginHorizontal("##StatusbarHorizontal", ImGui::GetContentRegionAvail(), 0.5f);
-	ImGui::Spring(0);
+	ImGui::PushID(static_cast<int>(ImGui::GetID("##StatusbarHorizontal")));
+	const float spacing = ImGui::GetStyle().ItemSpacing.x;
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + spacing);
+	ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetTextLineHeight()) * 0.5f);
 
 	// Draw border line above
 	ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -835,6 +863,7 @@ void Editor::UI_DrawStatusBar()
 
 			if (m_project->IsZoneLoaded())
 			{
+				ImGui::SameLine();
 				ToolbarSeparator(1);
 
 				auto* resourceManager = m_project->GetResourceManager();
@@ -854,6 +883,7 @@ void Editor::UI_DrawStatusBar()
 					}
 				}
 
+				ImGui::SameLine();
 				ToolbarSeparator(1);
 
 				auto collisionMesh = m_project->GetCollisionMesh();
@@ -862,21 +892,16 @@ void Editor::UI_DrawStatusBar()
 			}
 		}
 
-		ImGui::Spring(1.0f);
+		ImGui::SameLine();
+		constexpr float fpsWidth = 80.0f;
+		const float gap = ImGui::GetContentRegionAvail().x - ToolbarSeparatorWidth - fpsWidth - 2.0f * spacing;
+		if (gap > 0.0f)
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + gap);
 		ToolbarSeparator(1);
-
-		ImGui::Dummy(ImVec2(80, 0));
-		ImVec2 pos = ImGui::GetCursorPos();
-
-		ImGuiIO& io = ImGui::GetIO();
-		ImGui::SetCursorPos(pos - ImVec2(80, 0));
-
-		ImGui::Text("%.1f FPS", io.Framerate);
+		ImGui::Text("%.1f FPS", ImGui::GetIO().Framerate);
 	}
 
-	ImGui::Spring(0);
-
-	ImGui::EndHorizontal();
+	ImGui::PopID();
 	ImGui::End();
 }
 
@@ -917,10 +942,16 @@ void Editor::UI_DrawSettingsDialog()
 					return change;
 				};
 
+				ImGui::BeginDisabled(g_config.IsAutomation());
 				if (pathRow("EverQuest path", g_config.GetEverquestPath()))
 					g_config.SelectEverquestPath();
 				if (pathRow("Navmesh path (MacroQuest root directory)", g_config.GetMacroQuestPath()))
 					g_config.SelectMacroQuestPath();
+
+				bool pause = g_config.GetPauseOnManualControl();
+				if (ImGui::Checkbox("Pause automation on manual control (Ctrl+Shift+F8)", &pause))
+					g_config.SetPauseOnManualControl(pause);
+				ImGui::EndDisabled();
 
 				bool useExtents = g_config.GetUseMaxExtents();
 				if (ImGui::Checkbox("Apply max extents to zones with far away geometry", &useExtents))
@@ -933,6 +964,13 @@ void Editor::UI_DrawSettingsDialog()
 			if (ImGui::BeginTabItem("Graphics"))
 			{
 				ImGui::PushItemWidth(240);
+
+				ImGui::BeginDisabled(g_config.IsAutomation());
+				bool background = g_config.RenderSceneBehindPanels();
+				if (ImGui::Checkbox("Render scene behind panels", &background))
+					g_config.SetRenderSceneBehindPanels(background);
+				ImGui::EndDisabled();
+				ImGui::SetItemTooltip("Use the full window for the scene so moving or resizing panels doesn't change the camera view.");
 
 				int targetFPS = g_config.GetTargetFPS();
 				if (ImGui::SliderInt("FPS limit (0 = unlimited)", &targetFPS, 0, 240))
@@ -1251,6 +1289,13 @@ void Editor::CreateEmptyProject()
 
 	SetProject(std::make_shared<ZoneProject>(this, "No Zone"));
 	m_camera = Camera();
+	if (g_config.IsAutomation())
+	{
+		m_camera.SetPosition(glm::vec3(0));
+		m_camera.SetYaw(-45);
+		const glm::ivec2 size = Application::Get().GetWindowSize();
+		SetViewport({ 0, 0, size.x, size.y });
+	}
 }
 
 void Editor::OpenProject(const std::string& name, bool loadMesh)

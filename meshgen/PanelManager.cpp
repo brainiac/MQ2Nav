@@ -75,10 +75,56 @@ void PanelManager::PrepareDockSpace()
 	ImGui::End();
 }
 
+const char* PanelManager::SetPanelLayout(const std::unordered_map<std::string, std::string>& panels,
+	const std::unordered_map<std::string, float>& ratios)
+{
+	// Validate the entire request before changing any windows. An empty dock
+	// name keeps the panel in its usual position, even if it was moved by hand.
+	auto defaults = std::ranges::find(m_dockingLayouts, true, &DockingLayout::isDefault);
+	if (defaults == m_dockingLayouts.end())
+		return "no default layout";
+
+	DockingLayout layout = *defaults;
+	for (PanelDockAssignment& assignment : layout.assignments)
+		assignment.open = false;
+
+	for (const auto& [name, dock] : panels)
+	{
+		auto panel = std::ranges::find(layout.assignments, name, &PanelDockAssignment::panelName);
+		if (panel == layout.assignments.end() || panel->external)
+			return "unknown panel";
+
+		panel->open = true;
+		if (!dock.empty())
+		{
+			if (std::ranges::find(layout.splits, dock, &DockingSplit::newDock) == layout.splits.end())
+				return "unknown dock";
+
+			panel->dockName = dock;
+		}
+	}
+
+	for (const auto& [dock, ratio] : ratios)
+	{
+		auto split = std::ranges::find(layout.splits, dock, &DockingSplit::newDock);
+		if (split == layout.splits.end())
+			return "unknown dock";
+		if (!(ratio > 0 && ratio < 1))
+			return "dock ratio must be between zero and one";
+
+		split->ratio = ratio;
+	}
+
+	m_nextLayout = std::move(layout);
+	return nullptr;
+}
+
 void PanelManager::ApplyDockLayout()
 {
-	if (ImGui::GetFrameCount() == 1)
+	// Automation can run for many frames before the first dockspace is drawn.
+	if (!m_initializedLayout)
 	{
+		m_initializedLayout = true;
 		// Load settings and check for our current layout
 		std::string initialLayout = mq::GetPrivateProfileString("Window", "Layout", "", g_config.GetSettingsFileName());
 
@@ -105,7 +151,7 @@ void PanelManager::ApplyDockLayout()
 		return;
 	}
 
-	if (m_resetLayout)
+	if (m_resetLayout || m_nextLayout)
 	{
 		m_resetLayout = false;
 		DockingLayout* currentLayout = m_activeLayout;
@@ -132,8 +178,9 @@ void PanelManager::ApplyDockLayout()
 			mq::WritePrivateProfileString("Window", "Layout", m_activeLayout->layoutName, g_config.GetSettingsFileName());
 		}
 
-		// Split the dock nodes
-		for (DockingSplit& split : m_activeLayout->splits)
+		// Apply a test layout once. The editor's Reset Layout still targets the user's layout.
+		const DockingLayout& layout = m_nextLayout ? *m_nextLayout : *m_activeLayout;
+		for (const DockingSplit& split : layout.splits)
 		{
 			IM_ASSERT(m_dockspaceIDs.contains(split.initialDock));
 
@@ -148,7 +195,7 @@ void PanelManager::ApplyDockLayout()
 		}
 
 		// Apply the window locations
-		for (auto& assignment : m_activeLayout->assignments)
+		for (const PanelDockAssignment& assignment : layout.assignments)
 		{
 			ImGui::DockBuilderDockWindow(assignment.panelName.c_str(), m_dockspaceIDs[assignment.dockName]);
 
@@ -158,11 +205,15 @@ void PanelManager::ApplyDockLayout()
 				auto panel = m_panels[hash::fnv_1a()(assignment.panelName)];
 				IM_ASSERT(panel != nullptr);
 
-				panel->SetIsOpen(assignment.open);
+				if (m_nextLayout)
+					panel->isOpen = assignment.open;
+				else
+					panel->SetIsOpen(assignment.open);
 			}
 		}
 
 		ImGui::DockBuilderFinish(m_dockspaceID);
+		m_nextLayout.reset();
 	}
 }
 

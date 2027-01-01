@@ -286,7 +286,7 @@ void ZoneProject::OnLoadZoneComplete(bool success, const ResultState& result)
 		if (g_config.IsAutomation())
 		{
 			SPDLOG_ERROR("Zone load failed: {}", result.message);
-			Application::Get().Quit();
+			m_loadFailed = true;
 			return;
 		}
 

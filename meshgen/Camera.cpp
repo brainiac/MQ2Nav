@@ -126,6 +126,7 @@ void Camera::Update(float deltaTime)
 void Camera::SetPerspectiveProjectionMatrix(float fov, float width, float height, float nearPlane, float farPlane)
 {
 	m_projMtx = glm::perspectiveFov(glm::radians(fov), width, height, nearPlane, farPlane);
+	m_dirty = true;
 }
 
 

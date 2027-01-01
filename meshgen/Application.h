@@ -36,12 +36,18 @@ public:
 	void Quit() { m_done = true; }
 
 	const std::vector<std::string>& GetArgs() const { return m_args; }
+	Automation* GetAutomation() const { return m_automation.get(); }
 
 	BackgroundTaskManager& GetBackgroundTaskManager() const { return *m_backgroundTaskManager.get(); }
 
 	static bool IsMainThread();
 
 	void SetWindowTitle(const std::string& title);
+
+	void ResizeAutomationWindow(int width, int height);
+	glm::ivec2 GetWindowSize() const { return { m_windowRect.z, m_windowRect.w }; }
+
+	bool AcceptsUserInput() const;
 
 private:
 	bool Initialize(int argc, const char* const* argv);
@@ -72,6 +78,7 @@ private:
 
 	// ImGui Ini file.
 	std::string m_iniFile;
+	std::string m_windowTitle;
 
 	HWND              m_hWnd = nullptr;
 	SDL_Window*       m_window = nullptr;

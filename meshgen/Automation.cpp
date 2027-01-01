@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Automation.h"
 
+#include "meshgen/Application.h"
 #include "meshgen/ApplicationConfig.h"
 #include "meshgen/Components.h"
 #include "meshgen/Editor.h"
@@ -21,10 +22,14 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <thread>
+#include <unordered_map>
 #include <sddl.h>
 
 #pragma comment(lib, "advapi32")
+
+static constexpr int PROTOCOL_VERSION = 1;
 
 Automation::Automation()
 {
@@ -34,8 +39,40 @@ Automation::~Automation()
 {
 }
 
+void Automation::SetManualControl(bool manual, bool pause)
+{
+	m_manual = manual;
+	m_paused = manual && pause;
+	if (manual)
+	{
+		++m_interventions;
+		// The editor has no global dirty flag. After manual input, require
+		// confirmation before a controller can replace the current project.
+		m_modified = true;
+	}
+
+	// A paused command owns the pipe, so Python needs an out-of-band signal
+	// to suspend its deadline until the user hands control back.
+	const std::filesystem::path marker = std::filesystem::path(g_config.GetOutputPath()).parent_path() / "paused";
+	if (m_paused)
+	{
+		std::ofstream file(marker);
+		if (!file)
+			SPDLOG_ERROR("Could not signal automation pause");
+	}
+	else
+	{
+		std::error_code error;
+		std::filesystem::remove(marker, error);
+		if (error)
+			SPDLOG_ERROR("Could not clear automation pause: {}", error.message());
+	}
+}
+
 void Automation::Start()
 {
+	StartUI();
+
 	m_worker = std::jthread([this](std::stop_token stop) {
 		Serve(stop);
 	});
@@ -175,6 +212,12 @@ void Automation::Serve(std::stop_token stop)
 		DisconnectNamedPipe(pipe.get());
 
 		std::scoped_lock lock(m_mutex);
+
+		// Ctrl+C can detach Python while a command is waiting for manual control
+		// to end. Don't run that abandoned command when the user resumes.
+		if (pending && !m_interaction && !m_layoutReadyFrame && m_capture.empty())
+			m_request.clear();
+
 		if (m_quit)
 		{
 			// Update waits for this signal before letting the editor exit.
@@ -226,17 +269,17 @@ std::string Automation::Execute(Editor& editor, bool minimized)
 
 	w.StartObject();
 	w.Key("version");
-	w.Int(1);
+	w.Int(PROTOCOL_VERSION);
 	w.Key("frame");
 	w.Uint64(m_frame);
 	w.Key("pid");
 	w.Uint(GetCurrentProcessId());
 
-	auto finish = [&](const char* error = nullptr) {
-		if (error)
+	auto finish = [&](const Result& result) {
+		if (!result)
 		{
 			w.Key("error");
-			w.String(error);
+			w.String(result.error().c_str());
 		}
 
 		w.EndObject();
@@ -244,11 +287,11 @@ std::string Automation::Execute(Editor& editor, bool minimized)
 	};
 
 	if (!req.IsObject()
-		|| !req.HasMember("version") || req["version"] != 1
+		|| !req.HasMember("version") || req["version"] != PROTOCOL_VERSION
 		|| !req.HasMember("id") || !req["id"].IsUint64()
 		|| !req.HasMember("command") || !req["command"].IsString())
 	{
-		return finish("invalid request");
+		return finish(std::unexpected("invalid request"));
 	}
 
 	const std::string_view cmd(req["command"].GetString(), req["command"].GetStringLength());
@@ -257,7 +300,7 @@ std::string Automation::Execute(Editor& editor, bool minimized)
 	w.Key("id");
 	w.Uint64(req["id"].GetUint64());
 	w.Key("zone");
-	w.String(project->GetShortName().c_str());
+	w.String(m_generation ? project->GetShortName().c_str() : "");
 	w.Key("ready");
 	w.Bool(ready);
 	w.Key("renderer");
@@ -266,254 +309,476 @@ std::string Automation::Execute(Editor& editor, bool minimized)
 	w.Uint(bgfx::getCaps()->deviceId);
 	w.Key("generation");
 	w.Uint(m_generation);
+	w.Key("manual");
+	w.Bool(m_manual);
+	w.Key("paused");
+	w.Bool(m_paused);
+	w.Key("interventions");
+	w.Uint(m_interventions);
+	w.Key("showUI");
+	w.Bool(m_showUI);
+	w.Key("modified");
+	w.Bool(m_modified);
+	w.Key("loadFailed");
+	w.Bool(project->LoadFailed());
 
-	if (cmd == "app.status")
-		return finish();
+	Context ctx{
+		.editor = editor,
+		.request = req,
+		.reply = w,
+		.minimized = minimized,
+		.ready = ready
+	};
+	const Result result = Dispatch(cmd, ctx);
+	if (ctx.pending)
+		return {};
 
-	if (req.HasMember("generation") && req["generation"] != m_generation)
-		return finish("stale scene generation");
+	return finish(result);
+}
 
-	if (cmd == "app.quit")
-	{
-		m_quit = true;
-		return finish();
-	}
+Automation::Result Automation::Dispatch(std::string_view name, Context& ctx)
+{
+	static const std::unordered_map<std::string_view, Handler> commands = {
+		{ "app.status",           &Automation::AppStatus },
+		{ "app.quit",             &Automation::AppQuit },
+		{ "app.resize",           &Automation::AppResize },
+		{ "zone.load",            &Automation::LoadZone },
 
-	if (!ready)
-		return finish("zone not ready");
+		{ "camera.get",           &Automation::GetCamera },
+		{ "camera.set",           &Automation::SetCamera },
+		{ "camera.focus",         &Automation::FocusCamera },
+		{ "scene.list",           &Automation::ListObjects },
+		{ "scene.inspect",        &Automation::InspectObject },
+		{ "scene.select",         &Automation::SelectObject },
+		{ "scene.clearSelection", &Automation::ClearSelection },
+		{ "scene.setVisible",     &Automation::SetObjectVisible },
+		{ "collision.stats",      &Automation::ListObjects },
+		{ "render.stats",         &Automation::ListObjects },
+		{ "render.capture",       &Automation::Capture },
 
-	if (cmd == "zone.load")
-	{
-		if (!req.HasMember("zone") || !req["zone"].IsString())
-			return finish("zone required");
-
-		const std::string zone(req["zone"].GetString(), req["zone"].GetStringLength());
-		if (zone.empty() || zone.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)
-			return finish("invalid zone");
-
-		const std::filesystem::path fixture = std::filesystem::path(g_config.GetNavResourcesPath()) / (zone + "_doors.json");
-		if (!std::filesystem::is_regular_file(fixture))
-			return finish("missing door fixture");
-
-		editor.OpenProject(zone, false);
-		++m_generation;
-		return finish();
-	}
-
-	entt::registry& registry = project->GetScene()->GetRegistry();
-	SelectionManager* selection = editor.GetSelectionManager();
-	Camera& camera = editor.GetCamera();
-
-	auto writeVector = [&](const glm::vec3& v) {
-		w.StartArray();
-		w.Double(v.x);
-		w.Double(v.y);
-		w.Double(v.z);
-		w.EndArray();
+		{ "ui.setVisible",        &Automation::SetUIVisible },
+		{ "ui.layout",            &Automation::SetLayout },
+		{ "ui.windows",           &Automation::ListWindows },
+		{ "ui.open",              &Automation::OpenPanel },
+		{ "ui.close",             &Automation::ClosePanel },
+		{ "ui.reset",             &Automation::ResetPanel },
+		{ "ui.inspect",           &Automation::InspectUI },
+		{ "ui.find",              &Automation::FindControl },
+		{ "ui.click",             &Automation::Click },
+		{ "ui.hover",             &Automation::Hover },
+		{ "ui.scrollTo",          &Automation::ScrollTo },
+		{ "ui.input",             &Automation::InputText },
+		{ "ui.smoke",             &Automation::SmokeTest },
 	};
 
-	if (cmd == "camera.get" || cmd == "camera.set")
+	auto it = commands.find(name);
+	if (it == commands.end())
+		return std::unexpected("unknown command");
+
+	const Handler handler = it->second;
+	const rapidjson::Document& req = ctx.request;
+
+	// Status can refresh a stale controller. Both status and quit work while paused.
+	if (handler != &Automation::AppStatus && req.HasMember("generation") && req["generation"] != m_generation)
+		return std::unexpected("stale scene generation");
+
+	if (m_paused
+		&& !m_interaction
+		&& !m_layoutReadyFrame
+		&& m_capture.empty()
+		&& handler != &Automation::AppStatus
+		&& handler != &Automation::AppQuit)
 	{
-		if (cmd == "camera.set")
-		{
-			for (const char* key : { "x", "y", "z", "yaw", "pitch" })
-			{
-				if (!req.HasMember(key) || !req[key].IsNumber() || std::abs(req[key].GetDouble()) > 1000000)
-					return finish("invalid camera");
-			}
-
-			if (std::abs(req["pitch"].GetDouble()) >= 90)
-				return finish("invalid pitch");
-
-			camera.SetPosition({ req["x"].GetFloat(), req["y"].GetFloat(), req["z"].GetFloat() });
-			camera.SetYaw(req["yaw"].GetFloat());
-			camera.SetPitch(req["pitch"].GetFloat());
-		}
-
-		w.Key("position");
-		writeVector(camera.GetPosition());
-		w.Key("yaw");
-		w.Double(camera.GetYaw());
-		w.Key("pitch");
-		w.Double(camera.GetPitch());
-		w.Key("fov");
-		w.Double(camera.GetFieldOfView());
-		w.Key("near");
-		w.Double(camera.GetNearClipPlane());
-		w.Key("far");
-		w.Double(camera.GetFarClipPlane());
-
-		return finish();
+		return ctx.WaitForNextFrame();
 	}
 
-	if (cmd == "scene.clearSelection")
+	// A queued interaction can change its own target. Finish the original
+	// request without looking up the control or queueing a second click.
+	if (m_interaction)
 	{
-		selection->Clear();
-		return finish();
+		return FinishInteraction(ctx);
 	}
 
-	auto doors = registry.view<DynamicObjectComponent, ObjectDiagnostics>();
-	entt::entity target = entt::null;
+	return (this->*handler)(ctx);
+}
 
-	if (req.HasMember("doorId"))
+Automation::Result Automation::AppStatus(Context& ctx)
+{
+	Writer& w = ctx.reply;
+	const glm::ivec2 size = Application::Get().GetWindowSize();
+
+	w.Key("windowSize");
+	w.StartArray();
+	w.Int(size.x);
+	w.Int(size.y);
+	w.EndArray();
+
+	return {};
+}
+
+Automation::Result Automation::AppQuit(Context&)
+{
+	m_quit = true;
+	return {};
+}
+
+Automation::Result Automation::AppResize(Context& ctx)
+{
+	const rapidjson::Document& req = ctx.request;
+	if (!req.HasMember("width") || !req["width"].IsUint() || !req.HasMember("height") || !req["height"].IsUint())
+		return std::unexpected("width and height required");
+
+	const unsigned width = req["width"].GetUint();
+	const unsigned height = req["height"].GetUint();
+	if (!width || !height || width > 8192 || height > 8192)
+		return std::unexpected("invalid window size");
+
+	Application::Get().ResizeAutomationWindow(width, height);
+	return {};
+}
+
+Automation::Result Automation::LoadZone(Context& ctx)
+{
+	const rapidjson::Document& req = ctx.request;
+
+	if (!req.HasMember("zone") || !req["zone"].IsString())
+		return std::unexpected("zone required");
+
+	const std::string zone(req["zone"].GetString(), req["zone"].GetStringLength());
+	if (zone.empty() || zone.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos)
+		return std::unexpected("invalid zone");
+
+	if (ctx.editor.GetProject()->IsBusy())
+		return std::unexpected("zone busy");
+	if (m_modified && !(req.HasMember("discard") && req["discard"].IsTrue()))
+		return std::unexpected("confirm before replacing the modified scene");
+
+	if (!req.HasMember("eq") || !req["eq"].IsString()
+		|| !req.HasMember("resources") || !req["resources"].IsString())
 	{
-		if (!req["doorId"].IsUint())
-			return finish("invalid door ID");
-
-		const uint32_t doorId = req["doorId"].GetUint();
-		for (entt::entity entity : doors)
-		{
-			if (doors.get<DynamicObjectComponent>(entity).id != doorId)
-				continue;
-
-			if (target != entt::null)
-				return finish("ambiguous door ID");
-
-			target = entity;
-		}
-
-		if (target == entt::null)
-			return finish("door not found");
+		return std::unexpected("zone input paths required");
 	}
 
-	if (cmd == "render.capture")
+	const std::filesystem::path eq = req["eq"].GetString();
+	const std::filesystem::path resources = req["resources"].GetString();
+	std::error_code error;
+	if (!eq.is_absolute() || !std::filesystem::is_directory(eq, error))
+		return std::unexpected("invalid EverQuest directory");
+	if (!resources.is_absolute() || !std::filesystem::is_regular_file(resources / "MQ2Nav" / (zone + "_doors.json"), error))
+		return std::unexpected("missing object definitions");
+
+	g_config.SetAutomationInputs(eq.string(), resources.string());
+	ctx.editor.OpenProject(zone, false);
+	m_modified = m_manual;
+	++m_generation;
+	return {};
+}
+
+static void WriteVector(rapidjson::Writer<rapidjson::StringBuffer>& w, const glm::vec3& v)
+{
+	w.StartArray();
+	w.Double(v.x);
+	w.Double(v.y);
+	w.Double(v.z);
+	w.EndArray();
+}
+
+Automation::Result Automation::RequireScene(const Context& ctx) const
+{
+	if (!ctx.ready)
+		return std::unexpected(m_generation ? "zone not ready" : "no zone loaded");
+
+	return {};
+}
+
+Automation::Result Automation::GetCamera(Context& ctx)
+{
+	if (Result result = RequireScene(ctx); !result)
+		return result;
+
+	Camera& camera = ctx.editor.GetCamera();
+	Writer& w = ctx.reply;
+
+	w.Key("position");
+	WriteVector(w, camera.GetPosition());
+	w.Key("yaw");
+	w.Double(camera.GetYaw());
+	w.Key("pitch");
+	w.Double(camera.GetPitch());
+	w.Key("fov");
+	w.Double(camera.GetFieldOfView());
+	w.Key("near");
+	w.Double(camera.GetNearClipPlane());
+	w.Key("far");
+	w.Double(camera.GetFarClipPlane());
+
+	return {};
+}
+
+Automation::Result Automation::SetCamera(Context& ctx)
+{
+	if (Result result = RequireScene(ctx); !result)
+		return result;
+
+	const rapidjson::Document& req = ctx.request;
+	for (const char* key : { "x", "y", "z", "yaw", "pitch" })
 	{
-		if (m_capture.empty())
-		{
-			if (minimized)
-				return finish("window minimized");
+		if (!req.HasMember(key) || !req[key].IsNumber() || std::abs(req[key].GetDouble()) > 1000000)
+			return std::unexpected("invalid camera");
+	}
 
-			m_capture = std::to_string(req["id"].GetUint64()) + ".png";
-			m_captureFrame = m_frame;
+	if (std::abs(req["pitch"].GetDouble()) >= 90)
+		return std::unexpected("invalid pitch");
 
-			if (target != entt::null)
-				m_captureStats = registry.get<ObjectDiagnostics>(target);
+	Camera& camera = ctx.editor.GetCamera();
+	camera.SetPosition({ req["x"].GetFloat(), req["y"].GetFloat(), req["z"].GetFloat() });
+	camera.SetYaw(req["yaw"].GetFloat());
+	camera.SetPitch(req["pitch"].GetFloat());
 
-			g_render->Capture((std::filesystem::path(g_config.GetOutputPath()) / m_capture).string().c_str());
-			return {};
-		}
+	return GetCamera(ctx);
+}
 
-		const int result = g_render->CaptureResult();
-		if (!result)
-			return {};
+Automation::Result Automation::ResolveOptionalObject(Context& ctx)
+{
+	if (Result result = RequireScene(ctx); !result)
+		return result;
 
-		w.Key("capture");
-		w.String(m_capture.c_str());
-		w.Key("captureFrame");
-		w.Uint64(m_captureFrame);
+	const rapidjson::Document& req = ctx.request;
+	if (!req.HasMember("objectId"))
+		return {};
+
+	if (!req["objectId"].IsUint())
+		return std::unexpected("invalid object ID");
+
+	entt::registry& registry = ctx.editor.GetProject()->GetScene()->GetRegistry();
+	auto objects = registry.view<DynamicObjectComponent, ObjectDiagnostics>();
+	const uint32_t objectId = req["objectId"].GetUint();
+	for (entt::entity entity : objects)
+	{
+		if (objects.get<DynamicObjectComponent>(entity).id != objectId)
+			continue;
+
+		if (ctx.target != entt::null)
+			return std::unexpected("ambiguous object ID");
+
+		ctx.target = entity;
+	}
+
+	if (ctx.target == entt::null)
+		return std::unexpected("object not found");
+
+	return {};
+}
+
+Automation::Result Automation::ResolveObject(Context& ctx)
+{
+	if (Result result = ResolveOptionalObject(ctx); !result)
+		return result;
+
+	if (ctx.target == entt::null)
+		return std::unexpected("unknown command or missing object ID");
+
+	return {};
+}
+
+Automation::Result Automation::ClearSelection(Context& ctx)
+{
+	if (Result result = RequireScene(ctx); !result)
+		return result;
+
+	ctx.editor.GetSelectionManager()->Clear();
+	return {};
+}
+
+Automation::Result Automation::SelectObject(Context& ctx)
+{
+	if (Result result = ResolveObject(ctx); !result)
+		return result;
+
+	SelectionManager* selection = ctx.editor.GetSelectionManager();
+	selection->Clear();
+	selection->Select(ctx.target);
+	return {};
+}
+
+Automation::Result Automation::SetObjectVisible(Context& ctx)
+{
+	if (Result result = ResolveObject(ctx); !result)
+		return result;
+
+	entt::registry& registry = ctx.editor.GetProject()->GetScene()->GetRegistry();
+	if (!registry.any_of<ActorComponent>(ctx.target))
+		return std::unexpected("no geometry");
+
+	const rapidjson::Document& req = ctx.request;
+	if (!req.HasMember("visible") || !req["visible"].IsBool())
+		return std::unexpected("visible must be boolean");
+
+	ctx.editor.GetProject()->SetEntityVisible(ctx.target, req["visible"].GetBool());
+	return {};
+}
+
+Automation::Result Automation::FocusCamera(Context& ctx)
+{
+	if (Result result = ResolveObject(ctx); !result)
+		return result;
+
+	entt::registry& registry = ctx.editor.GetProject()->GetScene()->GetRegistry();
+	const entt::entity target = ctx.target;
+	if (!registry.any_of<ActorComponent>(target))
+		return std::unexpected("no geometry");
+
+	Camera& camera = ctx.editor.GetCamera();
+	Writer& w = ctx.reply;
+	const TransformComponent& transform = registry.get<TransformComponent>(target);
+	glm::vec3 center = transform.position;
+	float radius = 5.0f;
+
+	const CollisionComponent* collision = registry.try_get<CollisionComponent>(target);
+	if (collision && collision->boundingBox.valid())
+	{
+		const aabb& box = collision->boundingBox;
+		const glm::vec3 lo(box[0], box[1], box[2]);
+		const glm::vec3 hi(box[3], box[4], box[5]);
+
+		center = transform.GetMatrix() * glm::vec4((lo + hi) * 0.5f, 1);
+		radius = std::max(1.f, glm::length((hi - lo) * transform.scale) * 0.5f);
+	}
+
+	// MeshGen pairs lookAtLH with a negative-Z perspective projection.
+	camera.SetPosition(center + camera.GetDirection() * (radius * 3.f));
+
+	w.Key("center");
+	WriteVector(w, center);
+	w.Key("radius");
+	w.Double(radius);
+
+	return {};
+}
+
+Automation::Result Automation::Capture(Context& ctx)
+{
+	if (Result result = ResolveOptionalObject(ctx); !result)
+		return result;
+
+	const rapidjson::Document& req = ctx.request;
+	Writer& w = ctx.reply;
+	const entt::entity target = ctx.target;
+
+	if (req.HasMember("includeUI") && !req["includeUI"].IsBool())
+		return std::unexpected("includeUI must be boolean");
+
+	const bool includeUI = req.HasMember("includeUI") && req["includeUI"].GetBool();
+	if (m_capture.empty())
+	{
+		if (ctx.minimized)
+			return std::unexpected("window minimized");
+
+		m_capture = std::to_string(req["id"].GetUint64()) + ".png";
+		m_captureFrame = m_frame;
 
 		if (target != entt::null)
-		{
-			w.Key("submitted");
-			w.Bool(m_captureStats.submitted);
-			w.Key("outlined");
-			w.Bool(m_captureStats.outlined);
-		}
+			m_captureStats = ctx.editor.GetProject()->GetScene()->GetRegistry().get<ObjectDiagnostics>(target);
 
-		m_capture.clear();
-		return finish(result < 0 ? "capture failed" : nullptr);
+		g_render->Capture((std::filesystem::path(g_config.GetOutputPath()) / m_capture).string().c_str(), includeUI);
+		return ctx.WaitForNextFrame();
 	}
 
-	if (cmd == "scene.list" || cmd == "collision.stats" || cmd == "scene.inspect" || cmd == "render.stats")
-	{
-		if (cmd == "scene.inspect" && target == entt::null)
-			return finish("door ID required");
+	const int result = g_render->CaptureResult();
+	if (!result)
+		return ctx.WaitForNextFrame();
 
+	w.Key("capture");
+	w.String(m_capture.c_str());
+	w.Key("includeUI");
+	w.Bool(includeUI);
+	w.Key("captureFrame");
+	w.Uint64(m_captureFrame);
+
+	if (target != entt::null)
+	{
+		w.Key("submitted");
+		w.Bool(m_captureStats.submitted);
+		w.Key("outlined");
+		w.Bool(m_captureStats.outlined);
+	}
+
+	m_capture.clear();
+	if (result < 0)
+		return std::unexpected("capture failed");
+
+	return {};
+}
+
+Automation::Result Automation::InspectObject(Context& ctx)
+{
+	if (Result result = ResolveOptionalObject(ctx); !result)
+		return result;
+	if (ctx.target == entt::null)
+		return std::unexpected("object ID required");
+
+	return WriteObjects(ctx);
+}
+
+Automation::Result Automation::ListObjects(Context& ctx)
+{
+	if (Result result = ResolveOptionalObject(ctx); !result)
+		return result;
+
+	return WriteObjects(ctx);
+}
+
+Automation::Result Automation::WriteObjects(Context& ctx)
+{
+	std::shared_ptr<ZoneProject> project = ctx.editor.GetProject();
+	entt::registry& registry = project->GetScene()->GetRegistry();
+	SelectionManager* selection = ctx.editor.GetSelectionManager();
+	auto objects = registry.view<DynamicObjectComponent, ObjectDiagnostics>();
+	const entt::entity target = ctx.target;
+	Writer& w = ctx.reply;
+
+	w.Key("triangles");
+	w.Int(project->GetCollisionMesh()->getTriCount());
+
+	w.Key("objects");
+	w.StartArray();
+	for (auto [entity, object, stats] : objects.each())
+	{
+		if (target != entt::null && target != entity)
+			continue;
+
+		w.StartObject();
+		w.Key("objectId");
+		w.Uint(object.id);
+		w.Key("type");
+		w.Uint(object.type);
+		w.Key("name");
+		w.String(registry.get<IdentityComponent>(entity).name.c_str());
+		w.Key("position");
+		WriteVector(w, registry.get<TransformComponent>(entity).position);
+
+		w.Key("renderable");
+		w.Bool(registry.any_of<StaticMeshRenderComponent, SkeletalMeshRenderComponent>(entity));
+		w.Key("visible");
+		w.Bool(!registry.any_of<HiddenComponent>(entity));
+		w.Key("selected");
+		w.Bool(selection->IsSelected(entity));
+		w.Key("submitted");
+		w.Bool(stats.submitted);
+		w.Key("outlined");
+		w.Bool(stats.outlined);
+
+		w.Key("collision");
+		w.Bool(registry.any_of<CollisionComponent>(entity));
+		w.Key("admitted");
+		w.Bool(stats.admitted);
 		w.Key("triangles");
-		w.Int(project->GetCollisionMesh()->getTriCount());
-
-		w.Key("objects");
-		w.StartArray();
-		for (auto [entity, door, stats] : doors.each())
-		{
-			if (target != entt::null && target != entity)
-				continue;
-
-			w.StartObject();
-			w.Key("doorId");
-			w.Uint(door.id);
-			w.Key("type");
-			w.Uint(door.type);
-			w.Key("name");
-			w.String(registry.get<IdentityComponent>(entity).name.c_str());
-			w.Key("position");
-			writeVector(registry.get<TransformComponent>(entity).position);
-
-			w.Key("renderable");
-			w.Bool(registry.any_of<StaticMeshRenderComponent, SkeletalMeshRenderComponent>(entity));
-			w.Key("visible");
-			w.Bool(!registry.any_of<HiddenComponent>(entity));
-			w.Key("selected");
-			w.Bool(selection->IsSelected(entity));
-			w.Key("submitted");
-			w.Bool(stats.submitted);
-			w.Key("outlined");
-			w.Bool(stats.outlined);
-
-			w.Key("collision");
-			w.Bool(registry.any_of<CollisionComponent>(entity));
-			w.Key("admitted");
-			w.Bool(stats.admitted);
-			w.Key("triangles");
-			w.Int(stats.triangles);
-			w.Key("probe");
-			w.Int(stats.probeTriangles);
-			w.EndObject();
-		}
-		w.EndArray();
-
-		return finish();
+		w.Int(stats.triangles);
+		w.Key("probe");
+		w.Int(stats.probeTriangles);
+		w.EndObject();
 	}
+	w.EndArray();
 
-	if (target == entt::null)
-		return finish("unknown command or missing door ID");
-
-	if (cmd == "scene.select")
-	{
-		selection->Clear();
-		selection->Select(target);
-		return finish();
-	}
-
-	if (!registry.any_of<ActorComponent>(target))
-		return finish("no geometry");
-
-	if (cmd == "scene.setVisible")
-	{
-		if (!req.HasMember("visible") || !req["visible"].IsBool())
-			return finish("visible must be boolean");
-
-		project->SetEntityVisible(target, req["visible"].GetBool());
-		return finish();
-	}
-
-	if (cmd == "camera.focus")
-	{
-		const TransformComponent& transform = registry.get<TransformComponent>(target);
-		glm::vec3 center = transform.position;
-		float radius = 5.0f;
-
-		const CollisionComponent* collision = registry.try_get<CollisionComponent>(target);
-		if (collision && collision->boundingBox.valid())
-		{
-			const aabb& box = collision->boundingBox;
-			const glm::vec3 lo(box[0], box[1], box[2]);
-			const glm::vec3 hi(box[3], box[4], box[5]);
-
-			center = transform.GetMatrix() * glm::vec4((lo + hi) * 0.5f, 1);
-			radius = std::max(1.f, glm::length((hi - lo) * transform.scale) * 0.5f);
-		}
-
-		// MeshGen pairs lookAtLH with a negative-Z perspective projection.
-		camera.SetPosition(center + camera.GetDirection() * (radius * 3.f));
-
-		w.Key("center");
-		writeVector(center);
-		w.Key("radius");
-		w.Double(radius);
-
-		return finish();
-	}
-
-	return finish("unknown command");
+	return {};
 }

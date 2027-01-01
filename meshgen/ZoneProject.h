@@ -148,6 +148,7 @@ public:
 	const std::string& GetDisplayName() const { return m_displayName; }
 	bool IsZoneLoading() const { return m_zoneLoading; }
 	bool IsZoneLoaded() const { return m_zoneLoaded; }
+	bool LoadFailed() const { return m_loadFailed; }
 	bool IsBusy() const;
 	const glm::vec3& GetMeshBoundsMin() const { return m_meshBMin; }
 	const glm::vec3& GetMeshBoundsMax() const { return m_meshBMax; }
@@ -189,6 +190,7 @@ private:
 	std::string      m_displayName;           // short/long name combined in display string
 	std::atomic_bool m_zoneLoading = false;
 	std::atomic_bool m_zoneDataLoaded = false; // zone data has been loaded
+	bool m_loadFailed = false;
 	std::atomic_bool m_zoneLoaded = false;    // zone load has completed
 	std::atomic_bool m_busy = false;
 	glm::vec3        m_meshBMin, m_meshBMax;  // bounds of the currently loaded zone

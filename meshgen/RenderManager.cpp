@@ -2,6 +2,7 @@
 #include "pch.h"
 #include "RenderManager.h"
 
+#include "meshgen/Application.h"
 #include "meshgen/ApplicationConfig.h"
 #include "meshgen/Camera.h"
 #include "meshgen/CommonShaders.h"
@@ -264,8 +265,9 @@ void RenderManager::BeginFrame(float timeDelta, const Camera& camera)
 	}
 }
 
-void RenderManager::Capture(const char* path)
+void RenderManager::Capture(const char* path, bool includeUI)
 {
+	m_sceneOnlyCapture = !includeUI;
 	m_callback->captureResult = 0;
 	bgfx::requestScreenShot(BGFX_INVALID_HANDLE, path);
 }
@@ -280,7 +282,10 @@ void RenderManager::EndFrame()
 	Im3d::Draw();
 	Im3D_DrawText();
 
-	ImGui_Impl_Render();
+	// bgfx captures the submitted frame. Restore normal drawing on the next
+	// frame even if the screenshot callback hasn't completed yet.
+	ImGui_Impl_Render(m_sceneOnlyCapture);
+	m_sceneOnlyCapture = false;
 
 	// Advance to next frame. Rendering thread will be kicked to process submitted rendering primitives.
 	bgfx::frame();
@@ -383,12 +388,13 @@ void RenderManager::Im3D_NewFrame(float timeDelta, const Camera& camera)
 	//ad.m_cursorRayOrigin = m_cursorRayStart;
 	//ad.m_cursorRayDirection = glm::normalize(m_cursorRayEnd - m_cursorRayStart);
 
-	bool ctrlDown = (SDL_GetModState() & KMOD_CTRL) != 0;
+	const bool acceptsInput = Application::Get().AcceptsUserInput();
+	bool ctrlDown = acceptsInput && (SDL_GetModState() & KMOD_CTRL) != 0;
 
 	const Uint8* keyState = SDL_GetKeyboardState(nullptr);
-	bool keyOk = !ImGui::GetIO().WantCaptureKeyboard;
+	bool keyOk = acceptsInput && !ImGui::GetIO().WantCaptureKeyboard;
 
-	ad.m_keyDown[Im3d::Mouse_Left/*Im3d::Action_Select*/] = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+	ad.m_keyDown[Im3d::Mouse_Left/*Im3d::Action_Select*/] = acceptsInput && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
 
 	ad.m_keyDown[Im3d::Key_L/*Action_GizmoLocal*/] = keyOk && keyState[SDL_SCANCODE_L] != 0;
 	ad.m_keyDown[Im3d::Key_T/*Action_GizmoTranslation*/] = keyOk && keyState[SDL_SCANCODE_T] != 0;

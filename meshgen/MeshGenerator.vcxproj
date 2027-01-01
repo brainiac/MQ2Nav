@@ -40,7 +40,6 @@
     <ClCompile Include="Editor.cpp" />
     <ClCompile Include="Entity.cpp" />
     <ClCompile Include="ImGuiWidgets.cpp" />
-    <ClCompile Include="imgui\fonts\IconsLucide.h_lucide.ttf.cpp" />
     <ClCompile Include="imgui\imgui_impl.cpp" />
     <ClCompile Include="imgui\imgui_impl_bgfx.cpp" />
     <ClCompile Include="imgui\imgui_impl_sdl2.cpp" />
@@ -49,6 +48,7 @@
     <ClCompile Include="ConsolePanel.cpp" />
     <ClCompile Include="ZoneResourceManager.cpp" />
     <ClCompile Include="Automation.cpp" />
+    <ClCompile Include="AutomationUI.cpp" />
     <ClCompile Include="NavMeshBuilder.cpp" />
     <ClCompile Include="NavMeshInfoTool.cpp" />
     <ClCompile Include="NavMeshTool.cpp" />
@@ -170,8 +170,6 @@
     <ClInclude Include="Entity.h" />
     <ClInclude Include="Hash.h" />
     <ClInclude Include="ImGuiWidgets.h" />
-    <ClInclude Include="imgui\fonts\IconsLucide.h" />
-    <ClInclude Include="imgui\fonts\IconsLucide.h_lucide.ttf.h" />
     <ClInclude Include="imgui\fs_imgui.bin.h">
       <DependentUpon>imgui\fs_imgui.sc</DependentUpon>
     </ClInclude>
@@ -221,8 +219,11 @@
     <ClInclude Include="ZoneRenderManager.h" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\imgui\imgui.vcxproj">
-      <Project>{1777e251-0f50-496a-b8c5-ec7f41a0b186}</Project>
+    <ProjectReference Include="..\dependencies\imgui\imgui_static.vcxproj">
+      <Project>{3072D9C7-EACD-4492-8B18-574CEC343851}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\dependencies\imgui_test_engine\imgui_test_engine.vcxproj">
+      <Project>{E6FAC6EF-4B54-45C4-9E76-3B063B51D4B9}</Project>
     </ProjectReference>
     <ProjectReference Include="..\common\MQ2Nav_Common.vcxproj">
       <Project>{45e99b43-f47b-4aad-ac88-f95bf467f463}</Project>
@@ -396,6 +397,21 @@
       <EnableDpiAwareness>PerMonitorHighDPIAware</EnableDpiAwareness>
     </Manifest>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)..\dependencies;$(ProjectDir)..\dependencies\imgui;$(ProjectDir)..\dependencies\imgui_test_engine;$(VCPKG_IncludeStatic)\freetype;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG="MeshGenImGuiConfig.h";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies Condition="'$(Configuration)'=='Release'">freetype.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Configuration)'=='Debug'">freetyped.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\common\ImGuiUtilities.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />
 </Project>

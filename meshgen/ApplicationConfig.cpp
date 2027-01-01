@@ -323,20 +323,30 @@ std::string ApplicationConfig::GetLongNameForShortName(const std::string& shortN
 	return std::string();
 }
 
+void ApplicationConfig::ReadAutomationPreference()
+{
+	// Construct the path to the ini file
+	char fullPath[MAX_PATH] = {};
+	GetModuleFileNameA(nullptr, fullPath, MAX_PATH);
+
+	m_exePath = fs::path(fullPath).parent_path().string();
+	const std::string settings = (fs::path(m_exePath) / "config" / "MeshGenerator.ini").lexically_normal().string();
+
+	m_pauseOnManualControl = mq::GetPrivateProfileBool("Automation", "PauseOnManualControl", false, settings);
+
+	if (!m_automation)
+	{
+		m_settingsFile = settings;
+	}
+}
+
 void ApplicationConfig::Initialize()
 {
 	m_automation = false;
-
-	// Construct the path to the ini file
-	char fullPath[MAX_PATH] = { 0 };
-	GetModuleFileNameA(nullptr, fullPath, MAX_PATH);
-	PathRemoveFileSpecA(fullPath);
+	ReadAutomationPreference();
 
 	// Set working directory to be the location of the executable
-	SetCurrentDirectoryA(fullPath);
-
-	m_exePath = fullPath;
-	m_settingsFile = (fs::path(m_exePath) / "config" / "MeshGenerator.ini").lexically_normal().string();
+	SetCurrentDirectoryA(m_exePath.c_str());
 
 	SPDLOG_INFO("Settings File: {}", m_settingsFile);
 
@@ -353,6 +363,7 @@ void ApplicationConfig::Initialize()
 			mq::DeletePrivateProfileKey("General", "EverQuest Path", m_settingsFile);
 		}
 	}
+
 	SPDLOG_DEBUG("Saved EQ Path: {}", m_everquestPath);
 
 	if (m_everquestPath.empty())
@@ -404,6 +415,7 @@ void ApplicationConfig::Initialize()
 	}
 	
 	m_useMaxExtents = mq::GetPrivateProfileBool("General", "ZoneMaxExtents", m_useMaxExtents, m_settingsFile);
+	m_renderSceneBehindPanels = mq::GetPrivateProfileBool("Graphics", "RenderSceneBehindPanels", false, m_settingsFile);
 	m_terrainTextureQuality = mq::GetPrivateProfileInt("Graphics", "TerrainTextureQuality", 2, m_settingsFile);
 	m_terrainTextureQuality = std::clamp(m_terrainTextureQuality, MinTerrainTextureQuality, MaxTerrainTextureQuality);
 	m_targetFPS = mq::GetPrivateProfileInt("General", "TargetFPS", 60, m_settingsFile);
@@ -418,17 +430,33 @@ void ApplicationConfig::Initialize()
 	m_mapsLoaded = LoadZones();
 }
 
-void ApplicationConfig::InitializeAutomation(const char* runPath, const char* eqPath, const char* resourcesPath)
+void ApplicationConfig::InitializeAutomation(const std::string& sessionPath)
 {
 	m_automation = true;
 
 	// Never run interactive path discovery or migrate the user's INI in a test session.
-	m_exePath = fs::current_path().string();
-	m_configPath = m_logsPath = m_outputPath = runPath;
-	m_settingsFile = (fs::path(runPath) / "MeshGenerator.ini").string();
-	m_everquestPath = eqPath;
-	m_resourcesPath = resourcesPath;
-	m_savedDimensions = { 32, 32, 960, 540 };
+	ReadAutomationPreference();
+	m_configPath = m_logsPath = m_outputPath = sessionPath;
+	m_settingsFile = (fs::path(sessionPath) / "MeshGenerator.ini").string();
+	m_savedDimensions = { 32, 32, 1440, 900 };
+}
+
+void ApplicationConfig::SetPauseOnManualControl(bool pause)
+{
+	if (m_automation)
+		return;
+
+	m_pauseOnManualControl = pause;
+	mq::WritePrivateProfileBool("Automation", "PauseOnManualControl", pause, m_settingsFile);
+}
+
+void ApplicationConfig::SetAutomationInputs(const std::string& eq, const std::string& resources)
+{
+	if (!m_automation)
+		return;
+
+	m_everquestPath = eq;
+	m_resourcesPath = resources;
 	m_mapsLoaded = LoadZones();
 }
 
@@ -437,13 +465,13 @@ bool ApplicationConfig::LoadZones()
 	// Construct the path to the ini file
 	std::string zonesFile = (fs::path(m_resourcesPath) / "Zones.ini").string();
 
+	m_loadedMaps.clear();
+	m_mapNames.clear();
+
 	if (!fs::is_regular_file(zonesFile))
 	{
 		return false;
 	}
-
-	m_loadedMaps.clear();
-	m_mapNames.clear();
 
 	std::ifstream ifs(zonesFile.c_str(), std::ifstream::in);
 	std::string line;
@@ -508,6 +536,15 @@ void ApplicationConfig::SetUseMaxExtents(bool use)
 	m_useMaxExtents = use;
 
 	mq::WritePrivateProfileBool("General", "ZoneMaxExtents", m_useMaxExtents, m_settingsFile);
+}
+
+void ApplicationConfig::SetRenderSceneBehindPanels(bool enabled)
+{
+	if (m_automation)
+		return;
+
+	m_renderSceneBehindPanels = enabled;
+	mq::WritePrivateProfileBool("Graphics", "RenderSceneBehindPanels", enabled, m_settingsFile);
 }
 
 void ApplicationConfig::SetTerrainTextureQuality(int quality)

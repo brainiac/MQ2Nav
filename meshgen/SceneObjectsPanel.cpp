@@ -2,22 +2,23 @@
 #include "pch.h"
 #include "SceneObjectsPanel.h"
 
-#include "Application.h"
-#include "eqglib/eqg_geometry.h"
-#include "eqglib/eqg_light.h"
-#include "eqglib/eqg_terrain.h"
-#include "imgui/fonts/IconsLucide.h"
-#include "imgui/scoped_helpers.h"
+#include "meshgen/Application.h"
 #include "meshgen/ApplicationConfig.h"
 #include "meshgen/EQComponents.h"
 #include "meshgen/Editor.h"
 #include "meshgen/Scene.h"
 #include "meshgen/SelectionManager.h"
+#include "meshgen/Automation.h"
 #include "meshgen/ZoneProject.h"
 #include "meshgen/ZoneRenderManager.h"
+#include "eqglib/eqg_geometry.h"
+#include "eqglib/eqg_light.h"
+#include "eqglib/eqg_terrain.h"
+#include "eqglib/str_util.h"
+#include "imgui/fonts/IconsLucide.h"
+#include "imgui/scoped_helpers.h"
 
 #include "entt/entity/handle.hpp"
-#include "eqglib/str_util.h"
 #include "glm/gtc/type_ptr.hpp"
 #include "mq/base/Config.h"
 
@@ -40,6 +41,21 @@ void SceneObjectsPanel::Initialize()
 {
 	PanelWindow::Initialize();
 	LoadFilterSettings();
+}
+
+bool SceneObjectsPanel::ResetState()
+{
+	m_searchFilter[0] = '\0';
+	m_filterByDistance = false;
+	m_distanceFilter = 100.0f;
+	m_propertiesHeight = 200.0f;
+
+	m_showActors = true;
+	m_showDynamicObjects = true;
+	m_showLights = true;
+	m_showAreas = true;
+	m_showOther = true;
+	return true;
 }
 
 void SceneObjectsPanel::LoadFilterSettings()
@@ -141,7 +157,6 @@ void SceneObjectsPanel::DrawToolbar()
 	// Type filter buttons
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 0));
 
-
 	if (SmallToolbarToggle(ICON_LC_BOX "##ShowActors", "Show/Hide Actors", m_showActors))
 	{
 		m_showActors = !m_showActors;
@@ -155,6 +170,11 @@ void SceneObjectsPanel::DrawToolbar()
 		SaveFilterSettings();
 	}
 	ImGui::SameLine();
+
+	if (Automation* automation = Application::Get().GetAutomation())
+	{
+		automation->RecordItem("dynamic", -1, true, m_showDynamicObjects);
+	}
 
 	if (SmallToolbarToggle(ICON_LC_LIGHTBULB "##ShowLights", "Show/Hide Lights", m_showLights))
 	{
@@ -182,6 +202,11 @@ void SceneObjectsPanel::DrawToolbar()
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
 	ImGui::InputTextWithHint("##Search", ICON_LC_SEARCH " Filter...", m_searchFilter, sizeof(m_searchFilter));
+
+	if (Automation* automation = Application::Get().GetAutomation())
+	{
+		automation->RecordItem("filter");
+	}
 }
 
 static int GetTypeOrder(const entt::handle& h)
@@ -390,6 +415,13 @@ void SceneObjectsPanel::DrawEntityRow(const entt::handle& entity, float distance
 		{
 			m_project->SetEntityVisible(entity.entity(), isHidden);
 		}
+
+		if (Automation* automation = Application::Get().GetAutomation())
+		{
+			if (const DynamicObjectComponent* object = entity.try_get<DynamicObjectComponent>())
+				automation->RecordItem("visibility", object->id, entity.any_of<ActorComponent>(), !isHidden);
+		}
+
 		ImGui::EndDisabled();
 
 		ImGui::PopFont();
@@ -408,6 +440,13 @@ void SceneObjectsPanel::DrawEntityRow(const entt::handle& entity, float distance
 			selMgr->Clear();
 		selMgr->Select(entity.entity());
 	}
+
+	if (Automation* automation = Application::Get().GetAutomation())
+	{
+		if (const DynamicObjectComponent* object = entity.try_get<DynamicObjectComponent>())
+			automation->RecordItem("row", object->id, true, isSelected);
+	}
+
 	ImGui::SameLine();
 	ImGui::Text("%.*s", static_cast<int>(name.size()), name.data());
 

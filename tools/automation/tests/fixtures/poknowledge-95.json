@@ -1,13 +1,12 @@
 {
   "environment": {
     "zone": "poknowledge",
-    "door": {
-      "doorId": 95,
+    "object": {
+      "objectId": 95,
       "name": "POKDOOR500",
       "type": 5
     },
     "hashes": {
-      "poknowledge_doors.json": "b4edc8a8f06552aacedaf23c434fafc3cd7daa5984f9d5381d0c61717b8b8b2f",
       "poknowledge.s3d": "4a3dd9fbfe1b54a5697e3c64ff354118423f44ef514237a334b45009fe9aaf52",
       "poknowledge_obj.s3d": "de46dd2bdb55daac2e559148f62d83108da2697bb7c0079edd4c8ec09ee7a9e1",
       "poknowledge_obj2.s3d": "9b7d74bcce265aeea9367db621a6d119143b0582e31066457097ff50979cf718",

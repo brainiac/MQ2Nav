@@ -15,7 +15,7 @@
 void ImGui_ImplBgfx_Init();
 void ImGui_ImplBgfx_Shutdown();
 void ImGui_ImplBgfx_NewFrame();
-void ImGui_ImplBgfx_RenderDrawLists(struct ImDrawData* draw_data);
+void ImGui_ImplBgfx_RenderDrawLists(struct ImDrawData* draw_data, bool sceneOnly);
 
 // Use if you want to reset your rendering device without losing ImGui state.
 void ImGui_ImplBgfx_InvalidateDeviceObjects();

@@ -22,7 +22,7 @@ public:
 	~ApplicationConfig();
 
 	void Initialize();
-	void InitializeAutomation(const char* runPath, const char* eqPath, const char* resourcesPath);
+	void InitializeAutomation(const std::string& sessionPath);
 
 	const std::string& GetExecutablePath() const { return m_exePath; }
 	const std::string& GetSettingsFileName() const { return m_settingsFile; }
@@ -37,6 +37,11 @@ public:
 	bool IsMacroQuestPathValid() const { return m_mqPathValid; }
 
 	bool IsAutomation() const { return m_automation; }
+
+	bool GetPauseOnManualControl() const { return m_pauseOnManualControl; }
+	void SetPauseOnManualControl(bool pause);
+
+	void SetAutomationInputs(const std::string& eq, const std::string& resources);
 
 	// These paths are based on MacroQuest.ini settings found in the MacroQuest folder.
 	// If we didn't find a MacroQuest.ini then we use the defaults.
@@ -59,6 +64,9 @@ public:
 
 	static constexpr int MinTerrainTextureQuality = 0;
 	static constexpr int MaxTerrainTextureQuality = 3;
+
+	bool RenderSceneBehindPanels() const { return m_automation || m_renderSceneBehindPanels; }
+	void SetRenderSceneBehindPanels(bool enabled);
 
 	int GetTerrainTextureQuality() const { return m_terrainTextureQuality; }
 	void SetTerrainTextureQuality(int quality);
@@ -83,6 +91,7 @@ public:
 	std::string GetExpansionForZone(std::string_view zoneName) const;
 
 private:
+	void ReadAutomationPreference();
 	bool LoadZones();
 
 	std::string m_exePath;
@@ -95,9 +104,11 @@ private:
 	std::string m_configPath;
 	bool m_mqPathValid = false;
 	bool m_automation = false;
+	bool m_pauseOnManualControl = false;
 
 	glm::ivec4 m_savedDimensions;
 	bool m_useMaxExtents = true;
+	bool m_renderSceneBehindPanels = false;
 	int m_terrainTextureQuality = 2;
 	int m_targetFPS = 60;
 

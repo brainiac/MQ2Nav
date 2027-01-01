@@ -41,6 +41,7 @@ public:
 	void OnInit();
 	void OnShutdown();
 
+	void PrepareFrame(float cameraTimeStep);
 	void OnUpdate(float timeStep);
 	void OnImGuiRender();
 
@@ -85,6 +86,7 @@ private:
 
 	void SetProject(const std::shared_ptr<ZoneProject>& zoneProject);
 	void SetNavMeshProject(const std::shared_ptr<NavMeshProject>& navMeshProject);
+	void SetViewport(const glm::ivec4& viewport);
 
 	void UpdateCamera(float timeStep);
 

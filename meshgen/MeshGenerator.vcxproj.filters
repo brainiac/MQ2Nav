@@ -39,12 +39,6 @@
     <Filter Include="Source Files\panels">
       <UniqueIdentifier>{382d7c8e-aee7-4272-b129-b634fde0e9aa}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\imgui\fonts">
-      <UniqueIdentifier>{97a4d13d-c442-4b55-a6da-a092201afc7f}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Header Files\imgui\fonts">
-      <UniqueIdentifier>{90e9f03c-f8a2-4a2d-8e5e-717d76900123}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Resource Files\natvis">
       <UniqueIdentifier>{f2a9879f-944e-4496-957f-a21448e09007}</UniqueIdentifier>
     </Filter>
@@ -87,6 +81,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="pch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="AutomationUI.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Automation.cpp">
@@ -194,8 +191,8 @@
     <ClCompile Include="SettingsDialog.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="imgui\fonts\IconsLucide.h_lucide.ttf.cpp">
-      <Filter>Source Files\imgui\fonts</Filter>
+    <ClCompile Include="..\common\ImGuiUtilities.cpp">
+      <Filter>Source Files\imgui</Filter>
     </ClCompile>
     <ClCompile Include="SelectionManager.cpp">
       <Filter>Source Files</Filter>
@@ -411,12 +408,6 @@
     </ClInclude>
     <ClInclude Include="SettingsDialog.h">
       <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="imgui\fonts\IconsLucide.h">
-      <Filter>Header Files\imgui\fonts</Filter>
-    </ClInclude>
-    <ClInclude Include="imgui\fonts\IconsLucide.h_lucide.ttf.h">
-      <Filter>Header Files\imgui\fonts</Filter>
     </ClInclude>
     <ClInclude Include="Entity.h">
       <Filter>Header Files</Filter>

@@ -29,7 +29,7 @@ public:
 	void SetViewport(const glm::ivec2& origin, const glm::ivec2& size);
 	void SetWindowSize(int width, int height);
 
-	void Capture(const char* path);
+	void Capture(const char* path, bool includeUI);
 	int CaptureResult() const;
 
 private:
@@ -37,6 +37,7 @@ private:
 	void Im3D_DrawText();
 
 	std::unique_ptr<BgfxCallback> m_callback;
+	bool                    m_sceneOnlyCapture = false;
 	int                     m_windowWidth = 0;
 	int                     m_windowHeight = 0;
 	uint32_t                m_bgfxDebug;

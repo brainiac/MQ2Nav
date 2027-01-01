@@ -5,8 +5,8 @@
 #pragma once
 
 // misc. utilities to help out here and there
-#include <glm/glm.hpp>
-#include <imgui.h>
+#include "glm/glm.hpp"
+#include "imgui/imgui.h"
 
 #include <cstdint>
 #include <functional>
@@ -85,7 +85,6 @@ inline float distSqr(const glm::vec3& v1, const glm::vec3& v2)
 bool CompressMemory(void* in_data, size_t in_data_size, std::vector<uint8_t>& out_data);
 
 // Decompress memory. If we know the decompressed size, we can optimize the size of the buffer.
-// th
 bool DecompressMemory(void* in_data, size_t in_data_size, std::vector<uint8_t>& out_data,
 	size_t decompressedSize = 0);
 

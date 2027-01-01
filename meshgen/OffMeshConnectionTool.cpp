@@ -7,19 +7,17 @@
 #include "common/NavMeshData.h"
 #include "meshgen/NavMeshTool.h"
 #include "meshgen/ImGuiWidgets.h"
+#include "meshgen/ZoneProject.h"
 #include "meshgen/ZoneRenderManager.h"
-#include "imgui/ImGuiUtils.h"
+#include "meshgen/imgui/ImGuiUtils.h"
 
-#include <DetourDebugDraw.h>
-
-#include <fmt/format.h>
-#include <imgui/imgui.h>
-#include <imgui/misc/cpp/imgui_stdlib.h>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
-#include <glm/gtx/norm.hpp>
-
-#include "ZoneProject.h"
+#include "DetourDebugDraw.h"
+#include "fmt/format.h"
+#include "imgui/imgui.h"
+#include "misc/cpp/imgui_stdlib.h"
+#include "glm/gtc/matrix_transform.hpp"
+#include "glm/gtc/type_ptr.hpp"
+#include "glm/gtx/norm.hpp"
 
 OffMeshConnectionTool::OffMeshConnectionTool()
 {

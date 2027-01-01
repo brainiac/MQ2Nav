@@ -100,7 +100,7 @@ static void ImGui_ImplBgfx_UpdateTexture(ImTextureData* texData)
 // Note: If text or lines are blurry when integrating ImGui into your engine,
 // in your Render function, try translating your projection matrix by
 // (0.5f,0.5f) or (0.375f,0.375f)
-void ImGui_ImplBgfx_RenderDrawLists(ImDrawData* draw_data)
+void ImGui_ImplBgfx_RenderDrawLists(ImDrawData* draw_data, bool sceneOnly)
 {
 	// Avoid rendering when minimized, scale coordinates for retina displays
 	// (screen coordinates != framebuffer coordinates)
@@ -143,13 +143,21 @@ void ImGui_ImplBgfx_RenderDrawLists(ImDrawData* draw_data)
 		}
 	}
 
-	// Render command lists
+	// ImGui::Render has ended the current window. Use the draw data's viewport
+	// explicitly to keep Im3d labels and navigation tool annotations.
+	const ImDrawList* background = sceneOnly ? ImGui::GetBackgroundDrawList(draw_data->OwnerViewport) : nullptr;
+	const ImDrawList* foreground = sceneOnly ? ImGui::GetForegroundDrawList(draw_data->OwnerViewport) : nullptr;
+
 	for (int n = 0; n < draw_data->CmdListsCount; n++)
 	{
 		bgfx::TransientVertexBuffer tvb;
 		bgfx::TransientIndexBuffer tib;
 
 		const ImDrawList* cmd_list = draw_data->CmdLists[n];
+
+		if (sceneOnly && cmd_list != background && cmd_list != foreground)
+			continue;
+
 		uint32_t numVertices = (uint32_t)cmd_list->VtxBuffer.size();
 		uint32_t numIndices  = (uint32_t)cmd_list->IdxBuffer.size();
 

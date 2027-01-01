@@ -5,7 +5,6 @@
 #include "meshgen/Application.h"
 #include "meshgen/ApplicationConfig.h"
 #include "meshgen/Automation.h"
-#include "meshgen/ZoneProject.h"
 #include "meshgen/BackgroundTaskManager.h"
 #include "meshgen/Editor.h"
 #include "meshgen/Logging.h"
@@ -13,6 +12,7 @@
 #include "meshgen/RenderManager.h"
 #include "meshgen/ResourceManager.h"
 #include "meshgen/ZonePicker.h"
+#include "meshgen/ZoneProject.h"
 #include "eqglib/world_clock.h"
 #include "mq/base/Color.h"
 #include "mq/base/String.h"
@@ -33,7 +33,12 @@
 #include "spdlog/sinks/basic_file_sink.h"
 #include "spdlog/spdlog.h"
 
+#include "rapidjson/stringbuffer.h"
+#include "rapidjson/writer.h"
+
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 
 #pragma comment(lib, "tinyexr")
@@ -95,30 +100,105 @@ bool Application::IsMainThread()
 	return std::this_thread::get_id() == main_thread_id;
 }
 
-int Application::Run(int argc, const char* const* argv)
+static bool PrepareAutomation(const char* sessionPath)
 {
-	if (argc > 1 && mq::string_equals(argv[1], "--automation"))
+	FILETIME creation;
+	FILETIME exitTime;
+	FILETIME kernel;
+	FILETIME user;
+	if (!GetProcessTimes(GetCurrentProcess(), &creation, &exitTime, &kernel, &user))
+		return false;
+
+	const uint64_t created = (static_cast<uint64_t>(creation.dwHighDateTime) << 32) | creation.dwLowDateTime;
+	const DWORD pid = GetCurrentProcessId();
+
+	char executable[MAX_PATH];
+	const DWORD length = ::GetModuleFileNameA(nullptr, executable, MAX_PATH);
+	if (!length || length == MAX_PATH)
+		return false;
+
+	fs::path session;
+	if (sessionPath)
 	{
-		if (argc != 6)
-			return 2;
-
-		const std::string_view zoneName = argv[2];
-		const char* sessionPath = argv[3];
-		const char* everquestPath = argv[4];
-		const char* resourcesPath = argv[5];
-
-		// The launcher supplies a fresh, absolute session directory and read-only inputs.
-		if (!fs::path(sessionPath).is_absolute()
-			|| !fs::is_directory(everquestPath)
-			|| !fs::is_directory(fs::path(resourcesPath) / "MQ2Nav")
-			|| zoneName.empty()
-			|| zoneName.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string_view::npos
-			|| !fs::create_directory(sessionPath))
+		// Python supplies a fresh session directory. Launching directly needs only --automation.
+		session = sessionPath;
+		if (!session.is_absolute())
+			return false;
+		if (!session.has_filename())
+			session = session.parent_path();
+	}
+	else
+	{
+		fs::path runs;
+		const wchar_t* root = _wgetenv(L"MESHGEN_RUNS");
+		if (root && *root)
 		{
-			return 2;
+			runs = fs::absolute(root);
+		}
+		else
+		{
+			const wchar_t* local = _wgetenv(L"LOCALAPPDATA");
+			if (!local || !*local)
+				return false;
+			runs = fs::path(local) / "MeshGen/automation/runs";
 		}
 
-		g_config.InitializeAutomation(sessionPath, everquestPath, resourcesPath);
+		fs::create_directories(runs);
+		const fs::path run = runs / fmt::format("run-{}-{}", created, pid);
+		if (!fs::create_directory(run))
+			return false;
+
+		session = run / "session";
+	}
+
+	const fs::path run = session.parent_path();
+	if (!fs::create_directory(session))
+		return false;
+
+	g_config.InitializeAutomation(session.string());
+	OutputDebugStringW((L"MeshGen automation run: " + run.wstring() + L"\n").c_str());
+
+	rapidjson::StringBuffer buffer;
+	rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+	writer.StartObject();
+	writer.Key("pid");
+	writer.Uint(pid);
+	writer.Key("created");
+	writer.Uint64(created);
+	writer.Key("exe");
+	writer.String(reinterpret_cast<const char*>(fs::path(executable).u8string().c_str()));
+	writer.EndObject();
+
+	// Publish the complete identity without replacing another editor's file.
+	const fs::path temporary = session / "editor.tmp";
+	std::ofstream output(temporary, std::ios::binary);
+	output << buffer.GetString();
+	output.close();
+	return output.good() && MoveFileW(temporary.c_str(), (run / "editor.json").c_str());
+}
+
+int Application::Run(int argc, const char* const* argv)
+{
+	// Interactive: MeshGenerator.exe [zone]
+	// Editor::OnInit treats argv[1] as the zone short name, for example "poknowledge".
+	// Without a zone, the editor starts with an empty project.
+	//
+	// Automation: MeshGenerator.exe --automation [sessionPath]
+	// Python passes the absolute path of a new session directory in argv[2].
+	// Omit it when launching directly to let MeshGenerator choose the path.
+	// In either case, the editor waits for a "zone.load" command instead of opening a zone.
+	if (argc > 1 && mq::string_equals(argv[1], "--automation"))
+	{
+		try
+		{
+			if (argc > 3 || !PrepareAutomation(argc == 3 ? argv[2] : nullptr))
+				return 2;
+		}
+		catch (const fs::filesystem_error& error)
+		{
+			OutputDebugStringA(error.what());
+			return 2;
+		}
 	}
 
 	Application app;
@@ -134,25 +214,12 @@ int Application::Run(int argc, const char* const* argv)
 			break;
 	}
 
-	// Automation mode fails if the zone was not loaded successfully.
-	const bool failed = g_config.IsAutomation() && !app.m_editor->GetProject()->IsZoneLoaded();
-
-	return app.Shutdown() || failed;
+	return app.Shutdown();
 }
 
 bool Application::Initialize(int32_t argc, const char* const* argv)
 {
-	if (g_config.IsAutomation())
-	{
-		const char* executablePath = argv[0];
-		const char* zoneName = argv[2];
-
-		m_args = { executablePath, zoneName };
-	}
-	else
-	{
-		m_args.assign(argv, argv + argc);
-	}
+	m_args.assign(argv, argv + (g_config.IsAutomation() ? 1 : argc));
 
 	return InitSystem();
 }
@@ -172,7 +239,7 @@ bool Application::InitSystem()
 	}
 
 	// Setup window
-	SDL_WindowFlags window_flags = static_cast<SDL_WindowFlags>(g_config.IsAutomation() ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+	SDL_WindowFlags window_flags = static_cast<SDL_WindowFlags>(SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 	m_window = SDL_CreateWindow("MacroQuest NavMesh Generator", m_windowRect.x, m_windowRect.y, m_windowRect.z, m_windowRect.w, window_flags);
 	if (m_window == nullptr)
 	{
@@ -217,15 +284,12 @@ bool Application::InitSystem()
 	m_lastTime = SDL_GetTicks64();
 	m_time = 0.0f;
 
-	// Initializez the automation engine
+	// Initialize the automation engine
 	if (g_config.IsAutomation())
 	{
-		auto& camera = m_editor->GetCamera();
-		camera.SetViewportSize(m_windowRect.z, m_windowRect.w);
-		camera.SetPosition(glm::vec3(0));
-		camera.SetYaw(-45);
 		m_automation = std::make_unique<Automation>();
 		m_automation->Start();
+		SetWindowTitle(m_windowTitle);
 	}
 
 	m_editor->OnInit();
@@ -247,7 +311,7 @@ void Application::InitImGui()
 
 	// this requires permanent storage
 	m_iniFile = (configPath / "MeshGenerator_UI.ini").string();
-	io.IniFilename = m_iniFile.c_str();
+	io.IniFilename = g_config.IsAutomation() ? nullptr : m_iniFile.c_str();
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;     // Enable Keyboard Controls
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
 	io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -297,7 +361,11 @@ void Application::InitImGui()
 
 int Application::Shutdown()
 {
-	m_automation.reset();
+	if (m_automation)
+	{
+		m_automation->StopUI();
+	}
+
 	m_backgroundTaskManager->Stop();
 	m_editor->OnShutdown();
 
@@ -305,6 +373,13 @@ int Application::Shutdown()
 
 	g_resourceMgr->Shutdown();
 	g_render->Shutdown();
+
+	if (m_automation)
+	{
+		m_automation->DestroyUI();
+		m_automation.reset();
+	}
+
 	return 0;
 }
 
@@ -315,10 +390,8 @@ bool Application::Update()
 
 	// Update our timestep
 	uint64_t time = SDL_GetTicks64();
-	uint64_t deltaTime = time - m_lastTime;
-
-	if (g_config.IsAutomation())
-		deltaTime = 0;
+	const uint64_t elapsedMs = time - m_lastTime;
+	const uint64_t deltaTime = m_automation ? 0 : elapsedMs;
 
 	m_timeStep = deltaTime / 1000.0f;
 	m_lastTime = time;
@@ -333,8 +406,7 @@ bool Application::Update()
 	if (!HandleEvents())
 		return false;
 
-	if (g_config.IsAutomation())
-		m_editor->GetCamera().Update(0);
+	m_editor->PrepareFrame(elapsedMs / 1000.0f);
 
 	g_render->BeginFrame(m_timeStep, m_editor->GetCamera());
 
@@ -349,6 +421,11 @@ bool Application::Update()
 	}
 
 	g_render->EndFrame();
+
+	if (m_automation)
+	{
+		m_automation->PostSwap();
+	}
 
 	// sleep for the remainder of the frame budget if we finished early.
 	int targetFPS = g_config.GetTargetFPS();
@@ -368,13 +445,35 @@ bool Application::HandleEvents()
 	SDL_Event event;
 	while (SDL_PollEvent(&event))
 	{
-		if (g_config.IsAutomation()
-			&& event.type != SDL_QUIT && event.type != SDL_WINDOWEVENT)
+		if (m_automation
+			&& event.type == SDL_KEYDOWN
+			&& !event.key.repeat
+			&& event.key.keysym.sym == SDLK_F8
+			&& (event.key.keysym.mod & KMOD_CTRL)
+			&& (event.key.keysym.mod & KMOD_SHIFT)
+			&& SDL_GetKeyboardFocus() == m_window
+			&& event.key.windowID == SDL_GetWindowID(m_window))
+		{
+			// Don't carry held keys or queued clicks across the input handoff.
+			ImGuiIO& io = ImGui::GetIO();
+			io.ClearEventsQueue();
+			io.ClearInputKeys();
+			io.ClearInputMouse();
+
+			const bool manual = !m_automation->ManualControl();
+			m_automation->SetManualControl(manual, manual && g_config.GetPauseOnManualControl());
+
+			SetWindowTitle(m_windowTitle);
+			continue;
+		}
+
+		if (!AcceptsUserInput() && event.type != SDL_QUIT && event.type != SDL_WINDOWEVENT)
 		{
 			continue;
 		}
 
-		ImGui_ImplSDL2_ProcessEvent(&event);
+		if (AcceptsUserInput())
+			ImGui_ImplSDL2_ProcessEvent(&event);
 
 		switch (event.type)
 		{
@@ -474,9 +573,14 @@ void Application::HandleWindowEvent(SDL_WindowEvent& event)
 
 void Application::RenderImGui()
 {
+	if (m_automation)
+	{
+		m_automation->BeginFrame();
+	}
+
 	g_render->BeginImGui(m_timeStep, m_editor->GetCamera());
 
-	if (!g_config.IsAutomation())
+	if (!m_automation || m_automation->ShowUI())
 	{
 		m_editor->OnImGuiRender();
 	}
@@ -487,7 +591,33 @@ void Application::RenderImGui()
 
 void Application::SetWindowTitle(const std::string& title)
 {
-	SDL_SetWindowTitle(m_window, title.c_str());
+	m_windowTitle = title;
+	const char* state = "";
+
+	if (m_automation)
+	{
+		state = " [Python]";
+		if (m_automation->ManualControl())
+		{
+			state = g_config.GetPauseOnManualControl() ? " [Manual: automation paused]" : " [Manual: automation running]";
+		}
+	}
+
+	SDL_SetWindowTitle(m_window, (title + state).c_str());
+}
+
+bool Application::AcceptsUserInput() const
+{
+	return !m_automation || m_automation->ManualControl();
+}
+
+void Application::ResizeAutomationWindow(int width, int height)
+{
+	if (m_automation && width > 0 && height > 0)
+	{
+		SDL_RestoreWindow(m_window);
+		SDL_SetWindowSize(m_window, width, height);
+	}
 }
 
 int main(int argc, char* argv[])

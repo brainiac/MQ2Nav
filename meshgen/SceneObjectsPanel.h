@@ -16,6 +16,7 @@ public:
 	virtual ~SceneObjectsPanel() override;
 
 	virtual void Initialize() override;
+	bool ResetState() override;
 	virtual void OnImGuiRender(bool* p_open) override;
 	virtual void OnProjectChanged(const std::shared_ptr<ZoneProject>& zoneProject) override;
 

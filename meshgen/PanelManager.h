@@ -20,6 +20,7 @@ public:
 	virtual ~PanelWindow() = default;
 
 	virtual void Initialize();
+	virtual bool ResetState() { return false; }
 
 	virtual void OnImGuiRender(bool* p_open) = 0;
 
@@ -91,6 +92,8 @@ public:
 	~PanelManager();
 
 	void AddDockingLayout(DockingLayout&& layout);
+	const char* SetPanelLayout(const std::unordered_map<std::string, std::string>& panels,
+		const std::unordered_map<std::string, float>& ratios);
 
 	void OnProjectChanged(const std::shared_ptr<ZoneProject>& zoneProject);
 	void OnNavMeshProjectChanged(const std::shared_ptr<NavMeshProject>& navMeshProject);
@@ -165,6 +168,8 @@ private:
 	std::vector<DockingLayout> m_dockingLayouts;
 
 	DockingLayout* m_activeLayout = nullptr;     // The currently active docking layout
+	std::optional<DockingLayout> m_nextLayout;
+	bool m_initializedLayout = false;
 	bool m_resetLayout = false;                  // Reset layout on next frame.
 	ImGuiID m_dockspaceID = 0;                   // ID of the main dockspace
 
