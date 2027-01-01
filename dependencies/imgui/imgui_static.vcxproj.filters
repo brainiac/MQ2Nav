@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Dear ImGui">
+      <UniqueIdentifier>{1A693CCC-F4E6-4636-B943-F2FB0F494E32}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Fonts">
+      <UniqueIdentifier>{97A4D13D-C442-4B55-A6DA-A092201AFC7F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ImAnim">
+      <UniqueIdentifier>{54718BCE-1F48-4728-BE4C-1DE6D959B98A}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="imgui.cpp"><Filter>Dear ImGui</Filter></ClCompile>
+    <ClCompile Include="imgui_demo.cpp"><Filter>Dear ImGui</Filter></ClCompile>
+    <ClCompile Include="imgui_draw.cpp"><Filter>Dear ImGui</Filter></ClCompile>
+    <ClCompile Include="imgui_tables.cpp"><Filter>Dear ImGui</Filter></ClCompile>
+    <ClCompile Include="imgui_widgets.cpp"><Filter>Dear ImGui</Filter></ClCompile>
+    <ClCompile Include="misc\cpp\imgui_stdlib.cpp"><Filter>Dear ImGui</Filter></ClCompile>
+    <ClCompile Include="misc\freetype\imgui_freetype.cpp"><Filter>Dear ImGui</Filter></ClCompile>
+    <ClCompile Include="..\..\meshgen\imgui\ImGuiUtils.cpp" />
+    <ClCompile Include="..\..\meshgen\imgui\fonts\IconsLucide.h_lucide.ttf.cpp"><Filter>Fonts</Filter></ClCompile>
+    <ClCompile Include="..\..\meshgen\imgui\fonts\font_fontawesome_ttf.cpp"><Filter>Fonts</Filter></ClCompile>
+    <ClCompile Include="..\..\meshgen\imgui\fonts\font_materialicons_ttf.cpp"><Filter>Fonts</Filter></ClCompile>
+    <ClCompile Include="..\..\meshgen\imgui\fonts\font_roboto_regular_ttf.cpp"><Filter>Fonts</Filter></ClCompile>
+    <ClCompile Include="..\..\meshgen\imgui\imanim\im_anim.cpp"><Filter>ImAnim</Filter></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="imconfig.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="imgui.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="imgui_internal.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="imstb_rectpack.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="imstb_textedit.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="imstb_truetype.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="misc\cpp\imgui_stdlib.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="misc\freetype\imgui_freetype.h"><Filter>Dear ImGui</Filter></ClInclude>
+    <ClInclude Include="..\..\meshgen\MeshGenImGuiConfig.h" />
+    <ClInclude Include="..\..\meshgen\imgui\ImGuiUtils.h" />
+    <ClInclude Include="..\..\meshgen\imgui\fonts\IconsLucide.h"><Filter>Fonts</Filter></ClInclude>
+    <ClInclude Include="..\..\meshgen\imgui\fonts\IconsLucide.h_lucide.ttf.h"><Filter>Fonts</Filter></ClInclude>
+    <ClInclude Include="..\..\meshgen\imgui\fonts\IconsFontAwesome.h"><Filter>Fonts</Filter></ClInclude>
+    <ClInclude Include="..\..\meshgen\imgui\fonts\IconsMaterialDesign.h"><Filter>Fonts</Filter></ClInclude>
+    <ClInclude Include="..\..\meshgen\imgui\imanim\im_anim.h"><Filter>ImAnim</Filter></ClInclude>
+    <ClInclude Include="..\..\meshgen\imgui\imanim\im_anim_internal.h"><Filter>ImAnim</Filter></ClInclude>
+    <None Include="LICENSE.txt" />
+  </ItemGroup>
+</Project>

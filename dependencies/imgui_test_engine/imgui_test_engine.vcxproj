@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{E6FAC6EF-4B54-45C4-9E76-3B063B51D4B9}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>imgui_test_engine</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildThisFileDirectory), src\Common.props))\src\Common.props" />
+    <Import Project="..\..\Properties.props" />
+  </ImportGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\imgui;$(ProjectDir);$(ProjectDir)..\..\meshgen;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG="MeshGenImGuiConfig.h";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <Optimization Condition="'$(Configuration)'=='Release'">MaxSpeed</Optimization>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="imgui_capture_tool.h" />
+    <ClInclude Include="imgui_te_context.h" />
+    <ClInclude Include="imgui_te_coroutine.h" />
+    <ClInclude Include="imgui_te_engine.h" />
+    <ClInclude Include="imgui_te_exporters.h" />
+    <ClInclude Include="imgui_te_imconfig.h" />
+    <ClInclude Include="imgui_te_internal.h" />
+    <ClInclude Include="imgui_te_perftool.h" />
+    <ClInclude Include="imgui_te_ui.h" />
+    <ClInclude Include="imgui_te_utils.h" />
+    <ClInclude Include="thirdparty\stb\imstb_image_write.h" />
+    <ClInclude Include="thirdparty\Str\Str.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="imgui_capture_tool.cpp" />
+    <ClCompile Include="imgui_te_context.cpp" />
+    <ClCompile Include="imgui_te_coroutine.cpp" />
+    <ClCompile Include="imgui_te_engine.cpp" />
+    <ClCompile Include="imgui_te_exporters.cpp" />
+    <ClCompile Include="imgui_te_ui.cpp" />
+    <ClCompile Include="imgui_te_utils.cpp">
+      <!-- Upstream defines WIN32_LEAN_AND_MEAN again after Common.props supplies it. -->
+      <DisableSpecificWarnings>4005;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ClCompile Include="imgui_te_perftool.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
