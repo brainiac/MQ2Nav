@@ -159,6 +159,7 @@
       <DisableSpecificWarnings>4244;4256</DisableSpecificWarnings>
     </ClCompile>
     <ClCompile Include="Utilities.cpp" />
+    <ClCompile Include="ImGuiUtilities.cpp" />
     <ClCompile Include="ZoneData.cpp" />
   </ItemGroup>
   <ItemGroup>
