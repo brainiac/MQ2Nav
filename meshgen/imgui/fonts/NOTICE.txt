@@ -1,0 +1,18 @@
+MeshGen uses the following unmodified compressed fonts and the complete
+IconsFontAwesome.h and IconsMaterialDesign.h headers from MacroQuest
+src/imgui/fonts at 07660c9d10483afa7b9dc4cd72d7ba9ff753e63b.
+
+Roboto Regular 2.001101 (2014)
+Copyright 2011 Google Inc. All Rights Reserved.
+https://github.com/googlefonts/roboto
+Apache License 2.0 (Apache-2.0.txt)
+
+Material Icons Regular 1.011
+Copyright 2015 Google, Inc. All Rights Reserved.
+https://github.com/google/material-design-icons
+Apache License 2.0 (Apache-2.0.txt)
+
+Font Awesome 4.7.0
+Copyright Dave Gandy 2016. All rights reserved.
+https://github.com/FortAwesome/Font-Awesome/tree/v4.7.0
+SIL Open Font License 1.1 (OFL-1.1.txt)
