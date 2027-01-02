@@ -97,6 +97,7 @@ private:
 	Result AppQuit(Context& ctx);
 	Result AppResize(Context& ctx);
 	Result LoadZone(Context& ctx);
+	Result AdvanceClock(Context& ctx);
 	Result GetCamera(Context& ctx);
 	Result SetCamera(Context& ctx);
 	Result FocusCamera(Context& ctx);

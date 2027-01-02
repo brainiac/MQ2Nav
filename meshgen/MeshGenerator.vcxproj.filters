@@ -612,6 +612,12 @@
     <None Include="imgui\vs_imgui.sc">
       <Filter>Shaders\imgui</Filter>
     </None>
+    <None Include="shaders\staticmesh\material.sh">
+      <Filter>Shaders\staticmesh</Filter>
+    </None>
+    <None Include="shaders\staticmesh\water.sh">
+      <Filter>Shaders\staticmesh</Filter>
+    </None>
     <None Include="shaders\staticmesh\fs_staticmesh.sc">
       <Filter>Shaders\staticmesh</Filter>
     </None>

@@ -133,6 +133,8 @@ public:
 	std::vector<glm::vec2> m_uvs;
 	std::vector<glm::vec2> m_uvs2;
 	std::vector<glm::vec3> m_normals;
+	std::vector<glm::vec3> m_tangents;
+	std::vector<glm::vec3> m_binormals;
 	std::vector<uint32_t>  m_rgbColors;
 	std::vector<uint32_t>  m_rgbTints;
 	std::vector<SFace>     m_faces;

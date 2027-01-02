@@ -123,6 +123,16 @@ void MGSimpleModelDefinition::CreateBuffers()
 		v.normal = hasNormals ? m_normals[i] : glm::vec3(0.0f, 1.0f, 0.0f);
 		v.uv = hasUVs ? m_uvs[i] : glm::vec2(0.0f, 0.0f);
 
+		if (i < m_uv2s.size())
+		{
+			v.uv2 = m_uv2s[i];
+		}
+
+		if (i < m_tangents.size())
+		{
+			v.SetTangents(m_tangents[i], m_binormals[i]);
+		}
+
 		v.colorDiffuse = 0xFF000000;
 
 		if (hasTint)
@@ -236,7 +246,17 @@ bool MGSimpleModel::BuildGPUBuffers()
 		v.normal = hasNormals ? def->m_normals[i] : glm::vec3(0.0f, 1.0f, 0.0f);
 		v.uv = hasUVs ? def->m_uvs[i] : glm::vec2(0.0f, 0.0f);
 
-		// Simple model doesn't use vertex coloring
+		if (i < def->m_uv2s.size())
+		{
+			v.uv2 = def->m_uv2s[i];
+		}
+
+		if (i < def->m_tangents.size())
+		{
+			v.SetTangents(def->m_tangents[i], def->m_binormals[i]);
+		}
+
+		// Default to full outdoor lighting for vertices without a baked shade factor.
 		v.colorDiffuse = 0xFF000000;
 
 		if (hasTint)
@@ -281,6 +301,17 @@ bool MGSimpleModel::BuildGPUBuffers()
 				batch.isAlphaBlend = batch.material->IsAlphaBlend()
 					|| batch.material->IsAdditiveAlpha();
 				batch.isTint = batch.material->m_hasVertexTint;
+			}
+		}
+
+		// Water uses the instance's baked RGB and sky exposure (alpha), not the model's tint.
+		if (batch.material && batch.material->GetType() == eqg::MaterialType_AlphaWater
+			&& m_bakedDiffuseLighting.size() == vertices.size())
+		{
+			for (uint32_t index : matIndices)
+			{
+				if (index < vertices.size())
+					vertices[index].colorDiffuse = mq::MQColor(m_bakedDiffuseLighting[index]).ToABGR();
 			}
 		}
 

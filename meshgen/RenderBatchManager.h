@@ -49,8 +49,13 @@ struct StaticMeshVertex
 	glm::vec3 normal;
 	glm::vec2 uv;
 	uint32_t  colorDiffuse;  // ABGR
-	uint32_t  colorTint;
+	uint32_t  colorTint = 0xffffffff;
 	glm::vec2 uv2{ 0.0f };
+	uint32_t  tangent = 0;
+	uint32_t  binormal = 0;
+
+	void SetTangents(const glm::vec3& tangentDir, const glm::vec3& binormalDir);
+
 	static void Init();
 	static bgfx::VertexLayout& GetLayout();
 };
@@ -79,9 +84,16 @@ public:
 	bool IsValid() const { return bgfx::isValid(m_program); }
 
 private:
+	bool BindMaterial(bgfx::Encoder* encoder, const eqg::Material& material);
+
 	ZoneRenderManager* m_renderManager = nullptr;
 
 	bgfx::ProgramHandle m_program = BGFX_INVALID_HANDLE;
+	bgfx::UniformHandle m_uMaterial = BGFX_INVALID_HANDLE;
+	bgfx::UniformHandle m_texNormal = BGFX_INVALID_HANDLE;
+	bgfx::UniformHandle m_texCoverage = BGFX_INVALID_HANDLE;
+	bgfx::UniformHandle m_texEnvironment = BGFX_INVALID_HANDLE;
+
 	bgfx::UniformHandle m_uShadingMode = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_texColorSampler = BGFX_INVALID_HANDLE;
 	bgfx::UniformHandle m_uTextureFlags = BGFX_INVALID_HANDLE;

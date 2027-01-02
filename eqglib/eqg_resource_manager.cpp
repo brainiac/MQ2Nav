@@ -229,7 +229,6 @@ bool ResourceManager::LoadTexture(Bitmap* bitmap, Archive* archive)
 		return false;
 	}
 
-	// Load the texture from the bitmap into a bgfx texture
 	return bitmap->LoadTexture();
 }
 

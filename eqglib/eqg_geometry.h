@@ -159,6 +159,25 @@ struct SFace
 	}
 };
 
+// Simple models and regions flip both axes for mirrored UVs. Skins flip only the binormal.
+enum class TangentSource { StaticMesh, Skin };
+
+glm::vec3 SafeNormalize(const glm::vec3& v);
+
+void BuildTangentVectors(
+	std::span<const SEQMVertex> vertices,
+	std::span<const SEQMFace> faces,
+	TangentSource source,
+	std::vector<glm::vec3>& tangents,
+	std::vector<glm::vec3>& binormals);
+
+void BuildTangents(
+	std::span<const SEQMVertex> vertices,
+	std::span<const SEQMFace> faces,
+	const MaterialPalettePtr& palette,
+	std::vector<glm::vec3>& tangents,
+	std::vector<glm::vec3>& binormals);
+
 struct SMaterialGroup
 {
 	uint32_t vertexStart;
@@ -343,8 +362,8 @@ public:
 	std::vector<uint32_t>         m_colorTint;
 	std::vector<SFace>            m_faces;
 	std::vector<glm::vec3>        m_faceNormals;
-	std::vector<uint32_t>         m_tangents;
-	std::vector<uint32_t>         m_binormals;
+	std::vector<glm::vec3>        m_tangents;
+	std::vector<glm::vec3>        m_binormals;
 	std::vector<uint32_t>         m_collidableIndices;
 	aabb                          m_collisionBox{ aabb::init_invalid };
 

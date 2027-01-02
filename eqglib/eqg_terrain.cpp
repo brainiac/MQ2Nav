@@ -577,7 +577,7 @@ bool Terrain::InitFromEQGData(
 	m_vertexOffset = static_cast<uint32_t>(m_vertices.size());
 	m_faceOffset = static_cast<uint32_t>(m_faces.size());
 
-	// TOOD: Calculate tangents and binormals
+	BuildTangents(vertices, faces, m_materialPalette, m_tangents, m_binormals);
 	
 	return true;
 }

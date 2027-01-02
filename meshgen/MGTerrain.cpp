@@ -207,11 +207,20 @@ bool MGTerrain::BuildGPUBuffers()
 		v.position = m_vertices[i];
 		v.normal = m_normals[i];
 		v.uv = m_uvs[i];
+
 		if (i < m_uvs2.size())
+		{
 			v.uv2 = m_uvs2[i];
+		}
+
+		if (i < m_tangents.size())
+		{
+			v.SetTangents(m_tangents[i], m_binormals[i]);
+		}
 
 		// This needs to be updated with inputs from material and global ambient
 		v.colorDiffuse = mq::MQColor(m_rgbColors[i]).ToABGR();
+		v.colorTint = i < m_rgbTints.size() ? mq::MQColor(m_rgbTints[i]).ToABGR() : 0xffffffff;
 	}
 
 	struct FacesByMaterial
@@ -278,6 +287,9 @@ bool MGTerrain::BuildGPUBuffers()
 		batch.material = materialFaces.material;
 		if (batch.material)
 		{
+			const auto type = batch.material->GetType();
+			batch.isTint = type == eqg::MaterialType_OpaqueFull_2UV
+				|| type == eqg::MaterialType_OpaqueSB || type == eqg::MaterialType_OpaqueBump;
 			batch.isAlphaBlend = materialFaces.material->IsAlphaBlend()
 				|| materialFaces.material->IsAdditiveAlpha();
 		}

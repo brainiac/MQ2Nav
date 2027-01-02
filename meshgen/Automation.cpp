@@ -12,6 +12,7 @@
 #include "meshgen/ZoneProject.h"
 #include "meshgen/ZoneRenderManager.h"
 #include "meshgen/ZoneCollisionMesh.h"
+#include "eqglib/world_clock.h"
 
 #include "bgfx/bgfx.h"
 #include "rapidjson/document.h"
@@ -344,6 +345,7 @@ Automation::Result Automation::Dispatch(std::string_view name, Context& ctx)
 		{ "app.resize",           &Automation::AppResize },
 		{ "zone.load",            &Automation::LoadZone },
 
+		{ "clock.advance",        &Automation::AdvanceClock },
 		{ "camera.get",           &Automation::GetCamera },
 		{ "camera.set",           &Automation::SetCamera },
 		{ "camera.focus",         &Automation::FocusCamera },
@@ -488,6 +490,19 @@ Automation::Result Automation::RequireScene(const Context& ctx) const
 	if (!ctx.ready)
 		return std::unexpected(m_generation ? "zone not ready" : "no zone loaded");
 
+	return {};
+}
+
+Automation::Result Automation::AdvanceClock(Context& ctx)
+{
+	if (Result result = RequireScene(ctx); !result)
+		return result;
+
+	const rapidjson::Document& req = ctx.request;
+	if (!req.HasMember("milliseconds") || !req["milliseconds"].IsUint() || req["milliseconds"].GetUint() > 100000)
+		return std::unexpected("milliseconds must be between 0 and 100000");
+
+	eqg::world_clock::update(std::chrono::milliseconds(req["milliseconds"].GetUint()));
 	return {};
 }
 

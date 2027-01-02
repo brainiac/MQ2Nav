@@ -13,7 +13,10 @@
 #include "meshgen/ZoneRenderManager.h"
 
 #include "eqglib/eqg_material.h"
+#include "eqglib/world_clock.h"
 #include "glm/gtc/type_ptr.hpp"
+
+#include <algorithm>
 
 glm::vec4 g_globalAmbient = { 0.5f, 0.5f, 0.5f, 1.0f };
 
@@ -22,6 +25,19 @@ glm::vec4 g_directionalLightBounceColor = { 0.0f, 0.0f, 0.0f, 0.0f };
 glm::vec4 g_directionalLightNormal = { 0, -0.707f, -0.707f, 1.0f };
 
 static bgfx::VertexLayout s_staticMeshVertexLayout;
+
+// Truncate XYZ to normalized bytes. W distinguishes a supplied zero vector from a missing attribute.
+static uint32_t PackDirection(const glm::vec3& direction)
+{
+	const glm::uvec3 bytes((direction * 0.5f + 0.5f) * 255.0f);
+	return bytes.x | (bytes.y << 8) | (bytes.z << 16) | 0xff000000u;
+}
+
+void StaticMeshVertex::SetTangents(const glm::vec3& tangentDir, const glm::vec3& binormalDir)
+{
+	tangent = PackDirection(tangentDir);
+	binormal = PackDirection(binormalDir);
+}
 
 void StaticMeshVertex::Init()
 {
@@ -33,7 +49,10 @@ void StaticMeshVertex::Init()
 			.add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
 			.add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true)
 			.add(bgfx::Attrib::TexCoord1, 2, bgfx::AttribType::Float)
+			.add(bgfx::Attrib::Tangent, 4, bgfx::AttribType::Uint8, true)
+			.add(bgfx::Attrib::Bitangent, 4, bgfx::AttribType::Uint8, true)
 		.end();
+	assert(s_staticMeshVertexLayout.getStride() == sizeof(StaticMeshVertex));
 }
 
 bgfx::VertexLayout& StaticMeshVertex::GetLayout()
@@ -89,12 +108,133 @@ static float GetEffectFloat(const eqg::Material& material, std::string_view name
 	return fallback;
 }
 
+static glm::vec4 GetEffectColor(const eqg::Material& material, std::string_view name, const glm::vec4& fallback)
+{
+	for (const auto& param : material.GetEffectParams())
+	{
+		if (param.type == eqg::FXParameterType_Color && param.name == name)
+		{
+			uint32_t c = param.n_value;
+			return glm::vec4((c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24) / 255.0f;
+		}
+	}
+
+	return fallback;
+}
+
+// The lighting family selects which lights use the normal map in the fragment
+// shader. The vertex shader handles the remaining lights using the mesh normal.
+// BindMaterial sends this value in u_material[1].w. Keep the numbers in sync
+// with staticmesh.sh, which uses range comparisons to select the lights.
+enum class LightingFamily
+{
+	CB    = 0, // Directional light only
+	CBS   = 1, // Directional light and primary point light
+	MPL   = 2, // Primary point light only, with surface-tinted highlights
+	Water = 3, // Primary point light only, with animated normals and Fresnel reflection
+};
+
+static bool UsesNormalMapping(eqg::EMaterialType type)
+{
+	using namespace eqg;
+
+	switch (type)
+	{
+	case MaterialType_OpaqueFull_2UV:
+	case MaterialType_OpaqueSB:
+	case MaterialType_OpaqueBump:
+	case MaterialType_OpaqueCB1:
+	case MaterialType_ChromaCB1:
+	case MaterialType_OpaqueCBS1:
+	case MaterialType_OpaqueCBSG1:
+	case MaterialType_OpaqueCBSGE1:
+	case MaterialType_AlphaWater:
+		return true;
+	default:
+		return false;
+	}
+}
+
+bool RenderBatchManager::BindMaterial(bgfx::Encoder* encoder, const eqg::Material& material)
+{
+	using namespace eqg;
+
+	// The caller uses our return value to select hybrid lighting in staticmesh.
+	// Leave other materials on the vertex-lit path without binding extra textures.
+	const EMaterialType type = material.GetType();
+	if (!UsesNormalMapping(type))
+		return false;
+
+	// The caller already bound diffuse at stage 0. Keep missing maps invalid here
+	// so the shader flags reflect which maps exist, even when we bind white below.
+	const bgfx::TextureHandle missing = BGFX_INVALID_HANDLE;
+	auto normal = GetEffectTexture(material, "e_TextureNormal0", missing);
+	auto coverage = GetEffectTexture(material, "e_TextureCoverage0", missing);
+	auto environment = GetEffectTexture(material, "e_TextureEnvironment0", missing);
+	encoder->setTexture(1, m_texNormal, bgfx::isValid(normal) ? normal : m_whiteTexture);
+	encoder->setTexture(2, m_texCoverage, bgfx::isValid(coverage) ? coverage : m_whiteTexture);
+	encoder->setTexture(3, m_texEnvironment, bgfx::isValid(environment) ? environment : m_whiteTexture);
+
+	// Full 2UV uses the second UV set for coverage and tint alpha for specular.
+	// Glow materials store emission in the normal map's blue channel instead of Z.
+	const bool full = type == MaterialType_OpaqueFull_2UV;
+	const bool glow = type == MaterialType_OpaqueCBSG1 || type == MaterialType_OpaqueCBSGE1;
+	const bool water = type == MaterialType_AlphaWater;
+
+	// Select the lighting split by effect, even if a texture failed to load.
+	const bool cb = type == MaterialType_OpaqueCB1 || type == MaterialType_ChromaCB1;
+	const bool mpl = full || type == MaterialType_OpaqueBump || type == MaterialType_OpaqueSB;
+	const LightingFamily family = water ? LightingFamily::Water
+		: mpl ? LightingFamily::MPL
+		: cb ? LightingFamily::CB
+		: LightingFamily::CBS;
+
+	// Keep these rows in sync with u_material in shaders/staticmesh/staticmesh.sh.
+	// The first three hold map flags, shading parameters and the camera position.
+	glm::vec4 params[8];
+	params[0] = glm::vec4(bgfx::isValid(normal), bgfx::isValid(coverage), full, glow);
+	params[1] = glm::vec4(GetEffectFloat(material, "e_fShininess0", 0.0f),
+		GetEffectFloat(material, "e_fCoverageScale0", 1.0f),
+		bgfx::isValid(environment) ? GetEffectFloat(material, "e_fEnvMapStrength0", 1.0f) : 0.0f, static_cast<float>(family));
+	params[2] = glm::vec4(g_render->GetCameraPosition(), 0.0f);
+
+	if (water)
+	{
+		// Match the client's 100-second scroll cycle. Both normal samples use
+		// the same clock but have independent UV velocities in params[3].
+		const uint32_t worldMillis = world_clock::now().time_since_epoch().count();
+		params[2].w = static_cast<float>(worldMillis % 100000) * 0.001f;
+		params[3] = glm::vec4(GetEffectFloat(material, "e_fSlide1X", 0.02f), GetEffectFloat(material, "e_fSlide1Y", 0.02f),
+			GetEffectFloat(material, "e_fSlide2X", 0.03f), GetEffectFloat(material, "e_fSlide2Y", 0.03f));
+
+		// The client only substitutes a sky cube for an environment texture parameter.
+		// Guild Hall supplies reflection strength and tint but no environment sampler input.
+		const auto& effects = material.GetEffectParams();
+		const bool hasEnvironment = std::any_of(effects.begin(), effects.end(), [](const SFXParameter& param) {
+			return param.type == FXParameterType_Texture && param.name.starts_with("e_TextureEnvironment");
+		});
+		params[4] = glm::vec4(GetEffectFloat(material, "e_fFresnelBias", 0.25f), GetEffectFloat(material, "e_fFresnelPower", 8.0f),
+			hasEnvironment ? GetEffectFloat(material, "e_fReflectionAmount", 0.7f) : 0.0f, GetEffectFloat(material, "e_fUVScale", 1.0f));
+		params[5] = GetEffectColor(material, "e_fWaterColor1", glm::vec4(0.0f, 0.04f, 0.11f, 1.0f));
+		params[6] = GetEffectColor(material, "e_fWaterColor2", glm::vec4(0.0f, 0.23f, 0.17f, 1.0f));
+		params[7] = GetEffectColor(material, "e_fReflectionColor", glm::vec4(1.0f));
+	}
+
+	// Only water.sh reads rows 3 through 7, so skip their upload for other draws.
+	encoder->setUniform(m_uMaterial, params, water ? 8 : 3);
+	return true;
+}
+
 RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
 {
 	m_renderManager = renderManager;
 
 	// Load shader program
 	m_program = g_resourceMgr->GetProgramHandle(ShaderProgram::StaticMesh);
+	m_uMaterial = bgfx::createUniform("u_material", bgfx::UniformType::Vec4, 8);
+	m_texNormal = bgfx::createUniform("s_texNormal", bgfx::UniformType::Sampler);
+	m_texCoverage = bgfx::createUniform("s_texCoverage", bgfx::UniformType::Sampler);
+	m_texEnvironment = bgfx::createUniform("s_texEnvironment", bgfx::UniformType::Sampler);
 
 	// Create uniforms
 	m_texColorSampler = bgfx::createUniform("s_texColor", bgfx::UniformType::Sampler);
@@ -131,6 +271,11 @@ RenderBatchManager::RenderBatchManager(ZoneRenderManager* renderManager)
 
 RenderBatchManager::~RenderBatchManager()
 {
+	bgfx::destroy(m_uMaterial);
+	bgfx::destroy(m_texNormal);
+	bgfx::destroy(m_texCoverage);
+	bgfx::destroy(m_texEnvironment);
+
 	if (bgfx::isValid(m_uShadingMode))
 	{
 		bgfx::destroy(m_uShadingMode);
@@ -271,8 +416,6 @@ bool RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 
 			eqg::STexture* texture = &textureSet->textures[textureSet->currentFrame];
 
-			// Currently only supporting the default texture, but this is where we'd have
-			// other textures (bump map, etc) handled as well.
 			if (MGBitmap* bitmap = static_cast<MGBitmap*>(texture->textures[0].get()))
 			{
 				texHandle = bitmap->GetTextureHandle();
@@ -322,11 +465,13 @@ bool RenderBatchManager::RenderMaterialBatch(const glm::mat4& worldMtx, const Ma
 		isChromaHigh = batch.material->IsChromaHigh();
 	}
 
+	const bool useMaterial = batch.material && hasTexture && !isTransparent && !batch.isDetailPass
+		&& !isRegionTerrain && BindMaterial(encoder, *batch.material);
 	glm::vec4 uTextureFlags(
 		hasTexture ? 1.0f : 0.0f,
 		showInvisible ? 1.0f : 0.0f,
 		isTransparent ? 1.0f : 0.0f,
-		isChromaHigh ? 0.75294117f : isChroma ? 0.0627450980392157 : 0.0f
+		useMaterial ? 1.0f : 0.0f
 	);
 
 	// Unlit invisible walls: no vertex colors and zeroed lights make CalculateShading() return exactly 1.0.

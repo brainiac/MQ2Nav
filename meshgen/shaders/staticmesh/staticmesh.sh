@@ -2,11 +2,29 @@
 // x = texture bound
 // y = show invisible
 // z = is transparent texture
+// w = per-pixel material effects
 uniform vec4 u_textureFlags;
 
+#define u_useMaterial (u_textureFlags.w > 0.5)
 #define u_hasTexture (u_textureFlags.x > 0.5)
 #define u_isInvisibleTexture (u_textureFlags.z > 0.5)
 #define u_showInvisibleTextures (u_textureFlags.y > 0.5)
+
+// RenderBatchManager::BindMaterial packs each row in xyzw order:
+// [0] Has normal map, has coverage map, Full 2UV, glow
+// [1] Shininess, coverage scale, environment strength, lighting family
+// [2] World-space camera position (xyz), animation time in seconds (w)
+// Only water draws upload the remaining rows:
+// [3] UV scroll rates for the first (xy) and second (zw) normal samples
+// [4] Fresnel bias, Fresnel power, reflection amount, UV scale
+// [5] Face-on water color, [6] grazing water color, [7] reflection tint
+uniform vec4 u_material[8];
+
+// CB bumps the sun, CBS bumps both lights, MPL and water bump point light 0.
+#define u_bumpSun (u_material[1].w <= 1.0)
+#define u_bumpPoint (u_material[1].w >= 1.0)
+#define u_isMPL (u_material[1].w == 2.0)
+#define u_isWater (u_material[1].w == 3.0)
 
 // x: 1.0 = use vertex colors, 0.0 = white
 // y: material alpha
@@ -47,7 +65,8 @@ vec3 CalculatePointLightShading(int lightNumber, vec3 normal, vec3 worldPos)
 	return lightColor * saturate(dot(normal, normalize(lightVec))) * attenuation;
 }
 
-vec3 CalculateShading(float3 diffuseColor, float blendAmount, vec3 normal, vec3 worldPos)
+vec3 CalculateShading(float3 diffuseColor, float blendAmount, vec3 normal, vec3 worldPos,
+	bool deferSun, bool deferPoint)
 {
 	vec3 result;
 
@@ -64,11 +83,10 @@ vec3 CalculateShading(float3 diffuseColor, float blendAmount, vec3 normal, vec3 
 		result = vec3_splat(1.0);
 	}
 
-	// Apply directional lighting
+	// Bounce always uses the mesh normal, even when direct sunlight uses the normal map.
+	if (!deferSun)
+		result += u_directionalLightColor.rgb * max(0.0, dot(normal, -u_directionalLightNormal.xyz)) * blendAmount;
 	result = result
-		+ (u_directionalLightColor.rgb
-			* max(0.0, dot(normal, -u_directionalLightNormal.xyz))
-			* blendAmount)
 		+ (u_directionalLightBounceColor.rgb
 			* max(0.0, dot(normal, u_directionalLightNormal.xyz))
 			* blendAmount)
@@ -77,12 +95,17 @@ vec3 CalculateShading(float3 diffuseColor, float blendAmount, vec3 normal, vec3 
 	// Apply point light shading
 	if (u_pointLightShading > 0.5)
 	{
-		// Point lights
+		if (!deferPoint)
+			result += CalculatePointLightShading(0, normal, worldPos);
 		result = result
-			+ CalculatePointLightShading(0, normal, worldPos)
 			+ CalculatePointLightShading(1, normal, worldPos)
 			+ CalculatePointLightShading(2, normal, worldPos);
 	}
 
 	return result;
+}
+
+vec3 CalculateShading(float3 diffuseColor, float blendAmount, vec3 normal, vec3 worldPos)
+{
+	return CalculateShading(diffuseColor, blendAmount, normal, worldPos, false, false);
 }

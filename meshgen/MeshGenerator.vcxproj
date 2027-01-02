@@ -293,6 +293,8 @@
     <None Include="shaders\simple\fs_simple_color.sc" />
     <None Include="shaders\simple\varying.def.sc" />
     <None Include="shaders\simple\vs_simple_color.sc" />
+    <None Include="shaders\staticmesh\material.sh" />
+    <None Include="shaders\staticmesh\water.sh" />
     <None Include="shaders\staticmesh\fs_staticmesh.sc" />
     <None Include="shaders\staticmesh\varying.def.sc" />
     <None Include="shaders\staticmesh\vs_staticmesh.sc" />

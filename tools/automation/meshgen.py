@@ -451,7 +451,7 @@ class Session:
             'camera.get', 'camera.set', 'camera.focus', 'render.capture', 'render.stats',
             'ui.windows', 'ui.inspect', 'ui.find', 'ui.scrollTo', 'ui.input', 'ui.click',
             'ui.layout', 'ui.open', 'ui.close', 'ui.reset', 'ui.hover', 'ui.smoke',
-            'ui.setVisible', 'app.resize',
+            'ui.setVisible', 'app.resize', 'clock.advance',
         ],
         timeout: float | None = None,
         **params: CommandParam,

@@ -1,10 +1,10 @@
-$input v_color0, v_texcoord0, v_worldPos, v_worldNormal
+$input v_color0, v_color1, v_uv, v_worldPos, v_worldNormal, v_primary, v_halfVector, v_envUV, v_tangent, v_binormal, v_sun
 
 #include "../common.sh"
 #include "staticmesh.sh"
+#include "material.sh"
 
 SAMPLER2D(s_texColor, 0);
-
 
 void main()
 {
@@ -18,7 +18,8 @@ void main()
 			discard;
 		}
 
-		vec4 texColor = texture2D(s_texColor, v_texcoord0);
+		bool water = u_useMaterial && u_isWater;
+		vec4 texColor = water ? vec4_splat(1.0) : texture2D(s_texColor, v_uv.xy);
 
 		// Handle alpha test
 		if (u_alphaRef > 0 && texColor.a < u_alphaRef)
@@ -26,7 +27,15 @@ void main()
 			discard;
 		}
 
-		baseColor = vec4(texColor.rgb * baseColor.rgb, baseColor.a);
+		if (u_useMaterial)
+		{
+			baseColor = ShadeMaterial(texColor, v_color0, v_color1, v_uv, v_worldPos, v_worldNormal,
+				v_primary, v_halfVector, v_envUV, v_tangent, v_binormal, v_sun);
+		}
+		else
+		{
+			baseColor = vec4(texColor.rgb * baseColor.rgb, baseColor.a);
+		}
 	}
 	else if (!u_showInvisibleTextures)
 	{

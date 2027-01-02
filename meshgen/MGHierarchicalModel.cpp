@@ -74,11 +74,15 @@ bool MGHierarchicalModel::BuildGPUBuffers()
 		bool hasUVs = !skin->uvs.empty();
 		bool hasNormals = !skin->normals.empty();
 		bool hasColors = !skin->colors.empty();
+		const bool hasTangents = skin->tangents.size() == numVerts
+			&& skin->binormals.size() == numVerts;
 
 		// Perform CPU skinning using default pose bone matrices.
 		// For each vertex, accumulate weighted bone transforms.
 		std::vector<glm::vec3> skinnedPositions(numVerts, glm::vec3(0.0f));
 		std::vector<glm::vec3> skinnedNormals(numVerts, glm::vec3(0.0f));
+		std::vector<glm::vec3> skinnedTangents(hasTangents ? numVerts : 0, glm::vec3(0.0f));
+		std::vector<glm::vec3> skinnedBinormals(hasTangents ? numVerts : 0, glm::vec3(0.0f));
 		std::vector<float> totalWeights(numVerts, 0.0f);
 
 		for (uint32_t boneIdx = 0; boneIdx < skin->skinInfo.size() && boneIdx < numBones; ++boneIdx)
@@ -111,6 +115,12 @@ bool MGHierarchicalModel::BuildGPUBuffers()
 					skinnedNormals[vertIdx] += weight * (normalTransform * srcNorm);
 				}
 
+				if (hasTangents)
+				{
+					skinnedTangents[vertIdx] += weight * (normalTransform * skin->tangents[vertIdx]);
+					skinnedBinormals[vertIdx] += weight * (normalTransform * skin->binormals[vertIdx]);
+				}
+
 				totalWeights[vertIdx] += weight;
 			}
 		}
@@ -133,6 +143,21 @@ bool MGHierarchicalModel::BuildGPUBuffers()
 			}
 
 			v.uv = hasUVs ? skin->uvs[i] : glm::vec2(0.0f, 0.0f);
+
+			if (i < skin->uvs2.size())
+			{
+				v.uv2 = skin->uvs2[i];
+			}
+
+			if (hasTangents)
+			{
+				// The client's skin shader uses positive axes. Cancel staticmesh's sign reversal.
+				if (totalWeights[i] > 0.0f)
+					v.SetTangents(-eqg::SafeNormalize(skinnedTangents[i]), -eqg::SafeNormalize(skinnedBinormals[i]));
+				else
+					v.SetTangents(-skin->tangents[i], -skin->binormals[i]);
+			}
+
 			v.colorDiffuse = hasColors ? skin->colors[i] : 0xFFFFFFFF;
 
 			allVertices.push_back(std::move(v));
@@ -191,6 +216,7 @@ bool MGHierarchicalModel::BuildGPUBuffers()
 		// computed during InitFromWLDData/InitFromEQMData).
 
 		glm::mat4x4 boneMatrix = GetBone(boneIdx)->GetMatrix();
+		const glm::mat3 rotation(boneMatrix);
 
 		uint32_t vertexOffset = static_cast<uint32_t>(allVertices.size());
 
@@ -202,7 +228,19 @@ bool MGHierarchicalModel::BuildGPUBuffers()
 		{
 			StaticMeshVertex v;
 			v.position = glm::vec3(boneMatrix * glm::vec4(simpleDef->m_vertices[i], 1.0f));
-			v.normal = hasNormals ? glm::normalize(glm::vec3(boneMatrix * glm::vec4(simpleDef->m_normals[i], 1.0f))) : glm::vec3(0.0f, 1.0f, 0.0f);
+			v.normal = hasNormals ? eqg::SafeNormalize(rotation * simpleDef->m_normals[i]) : glm::vec3(0.0f, 1.0f, 0.0f);
+
+			if (i < simpleDef->m_uv2s.size())
+			{
+				v.uv2 = simpleDef->m_uv2s[i];
+			}
+
+			if (i < simpleDef->m_tangents.size())
+			{
+				v.SetTangents(eqg::SafeNormalize(rotation * simpleDef->m_tangents[i]),
+					eqg::SafeNormalize(rotation * simpleDef->m_binormals[i]));
+			}
+
 			v.uv = hasUVs ? simpleDef->m_uvs[i] : glm::vec2(0.0f, 0.0f);
 			// simple model doesn't use vertex coloring
 			v.colorDiffuse = 0xFF000000;

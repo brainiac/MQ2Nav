@@ -187,11 +187,7 @@ uv run python -m tests.test_dynamic_objects --mode scene --pin --fixture $candid
 
 Inspect `scene\proof.png`, then replay both paths against the candidate in three fresh sessions with `uv run python -m tests.test_dynamic_objects --fixture $candidate`. Replace the shared fixture only after reviewing the differences. Don't regenerate it just to clear a failure.
 
-## Test the Scene Objects panel
-
-Use `--mode ui` to test panel interactions alone. The test types into the filter, scrolls to object 95 and clicks its row. It then selects object 94 to check that the panel distinguishes two objects with the same name. Finally, it clicks the eye icon to hide and restore object 95.
-
-### Set up the panels a test needs
+### Set up the panels needed by a test
 
 `ui.layout` shows only the requested panels. It uses their default docking positions unless you override them. It doesn't clear filters or change the window size. For example, to put Scene Objects on the right and give it more space:
 

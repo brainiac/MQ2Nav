@@ -10,6 +10,81 @@
 
 namespace eqg {
 
+glm::vec3 SafeNormalize(const glm::vec3& v)
+{
+	const float length = glm::length(v);
+
+	if (length < FLT_EPSILON)
+		return glm::vec3(0.0f);
+
+	return v * (1.0f / length);
+}
+
+void BuildTangentVectors(
+	std::span<const SEQMVertex> vertices,
+	std::span<const SEQMFace> faces,
+	TangentSource source,
+	std::vector<glm::vec3>& tangents,
+	std::vector<glm::vec3>& binormals)
+{
+	tangents.resize(vertices.size());
+	binormals.resize(vertices.size());
+
+	for (const auto& face : faces)
+	{
+		const auto& ids = face.vertices;
+		if (ids[0] >= vertices.size() || ids[1] >= vertices.size() || ids[2] >= vertices.size())
+			continue;
+
+		// Use the middle vertex as the origin, matching the client's edge order.
+		const SEQMVertex& a = vertices[ids[0]];
+		const SEQMVertex& b = vertices[ids[1]];
+		const SEQMVertex& c = vertices[ids[2]];
+
+		if (source == TangentSource::Skin
+			&& (a.pos == b.pos || a.pos == c.pos || b.pos == c.pos))
+		{
+			continue;
+		}
+
+		const glm::vec3 e1 = c.pos - b.pos;
+		const glm::vec3 e2 = a.pos - b.pos;
+		const float du1 = c.uv.x - b.uv.x;
+		const float du2 = a.uv.x - b.uv.x;
+
+		// The client negates V when loading skin vertices, before taking differences.
+		const float dv1 = source == TangentSource::Skin ? b.uv.y - c.uv.y : c.uv.y - b.uv.y;
+		const float dv2 = source == TangentSource::Skin ? b.uv.y - a.uv.y : a.uv.y - b.uv.y;
+
+		// A collapsed UV axis can still leave a valid contribution to the other axis.
+		const glm::vec3 binormal = SafeNormalize(du2 * e1 - du1 * e2);
+		const glm::vec3 tangent = SafeNormalize(dv2 * e1 - dv1 * e2);
+
+		for (uint32_t i : ids)
+		{
+			binormals[i] += binormal;
+			tangents[i] += tangent;
+		}
+	}
+
+	for (size_t i = 0; i < vertices.size(); ++i)
+	{
+		glm::vec3& t = tangents[i];
+		glm::vec3& b = binormals[i];
+		b = SafeNormalize(b) * -1.0f;
+		t = SafeNormalize(t);
+
+		const glm::vec3 normal = SafeNormalize(glm::cross(t, b));
+		if (glm::dot(normal, vertices[i].normal) < 0.0f)
+		{
+			b *= -1.0f;
+			if (source == TangentSource::StaticMesh)
+				t *= -1.0f;
+		}
+	}
+}
+
+
 SimpleModelDefinition::SimpleModelDefinition()
 	: Resource(GetStaticResourceType())
 {
@@ -246,17 +321,7 @@ bool SimpleModelDefinition::InitFromEQMData(std::string_view tag,
 	m_useLitBatches = false;
 	m_numFrames = 1;
 
-	for (uint32_t materialNum = 0; materialNum < m_materialPalette->GetNumMaterials(); ++materialNum)
-	{
-		Material* material = m_materialPalette->GetMaterial(materialNum);
-		if (material && material->HasBumpMap())
-		{
-			m_tangents.resize(vertices.size());
-			m_binormals.resize(vertices.size());
-			break;
-		}
-	}
-
+	BuildTangents(vertices, faces, m_materialPalette, m_tangents, m_binormals);
 	InitVerticesFromEQMData(std::move(vertices));
 	InitFacesFromEQMData(std::move(faces));
 
@@ -335,10 +400,37 @@ void SimpleModelDefinition::InitFacesFromEQMData(std::vector<SEQMFace>&& faces)
 		glm::vec3 e2 = m_vertices[m_faces[i].indices[0]] - m_vertices[m_faces[i].indices[1]];
 		m_faceNormals[i] = glm::normalize(glm::cross(e1, e2));
 	}
+}
 
-	if (!m_tangents.empty())
+void BuildTangents(
+	std::span<const SEQMVertex> vertices,
+	std::span<const SEQMFace> faces,
+	const MaterialPalettePtr& palette,
+	std::vector<glm::vec3>& tangents,
+	std::vector<glm::vec3>& binormals)
+{
+	tangents.clear();
+	binormals.clear();
+
+	if (!palette)
+		return;
+
+	for (uint32_t i = 0; i < palette->GetNumMaterials(); ++i)
 	{
-		// TODO: Build tangents/binormals
+		const Material* material = palette->GetMaterial(i);
+		if (!material || !material->HasBumpMap())
+			continue;
+
+		// Compute in the original EQG axes before converting to the same axes as the normals.
+		BuildTangentVectors(vertices, faces, TangentSource::StaticMesh, tangents, binormals);
+
+		for (size_t j = 0; j < vertices.size(); ++j)
+		{
+			tangents[j] = glm::vec3(tangents[j].yzx);
+			binormals[j] = glm::vec3(binormals[j].yzx);
+		}
+
+		break;
 	}
 }
 
@@ -1137,8 +1229,6 @@ void HierarchicalModelDefinition::InitSkinFromEQMData(
 		skin.vertices.resize(vertices.size());
 		skin.normals.resize(vertices.size());
 		skin.uvs.resize(vertices.size());
-		skin.tangents.resize(vertices.size());
-		skin.binormals.resize(vertices.size());
 
 		if (bakedLighting)
 		{
@@ -1165,46 +1255,7 @@ void HierarchicalModelDefinition::InitSkinFromEQMData(
 			}
 		}
 
-		for (uint32_t faceIndex = 0; faceIndex < faces.size(); ++faceIndex)
-		{
-			glm::vec3 v0 = vertices[faces[faceIndex].vertices[0]].pos;
-			glm::vec3 v1 = vertices[faces[faceIndex].vertices[1]].pos;
-			glm::vec3 v2 = vertices[faces[faceIndex].vertices[2]].pos;
-
-			glm::vec3 e1 = v2 - v1;
-			glm::vec3 e2 = v0 - v1;
-
-			float u1 = skin.uvs[faces[faceIndex].vertices[2]].x - skin.uvs[faces[faceIndex].vertices[1]].x;
-			float u2 = skin.uvs[faces[faceIndex].vertices[0]].x - skin.uvs[faces[faceIndex].vertices[1]].x;
-
-			glm::vec3 binormal = (u2 * e1) - (u1 * e2);
-			binormal = glm::normalize(binormal);
-
-			skin.binormals[faces[faceIndex].vertices[0]] += binormal;
-			skin.binormals[faces[faceIndex].vertices[1]] += binormal;
-			skin.binormals[faces[faceIndex].vertices[2]] += binormal;
-
-			float v1_ = skin.uvs[faces[faceIndex].vertices[2]].y - skin.uvs[faces[faceIndex].vertices[1]].y;
-			float v2_ = skin.uvs[faces[faceIndex].vertices[0]].y - skin.uvs[faces[faceIndex].vertices[1]].y;
-
-			glm::vec3 tangent = (v2_ * e1) - (v1_ * e2);
-			tangent = glm::normalize(tangent);
-
-			skin.tangents[faces[faceIndex].vertices[0]] += tangent;
-			skin.tangents[faces[faceIndex].vertices[1]] += tangent;
-			skin.tangents[faces[faceIndex].vertices[2]] += tangent;
-		}
-
-		for (uint32_t vertIdx = 0; vertIdx < vertices.size(); ++vertIdx)
-		{
-			skin.binormals[vertIdx] = -glm::normalize(skin.binormals[vertIdx]);
-			skin.tangents[vertIdx] = glm::normalize(skin.tangents[vertIdx]);
-
-			if (glm::dot(glm::normalize(glm::cross(skin.tangents[vertIdx], skin.binormals[vertIdx])), skin.normals[vertIdx]) < 0.0f)
-			{
-				skin.binormals[vertIdx] = -skin.binormals[vertIdx];
-			}
-		}
+		BuildTangentVectors(vertices, faces, TangentSource::Skin, skin.tangents, skin.binormals);
 
 		skin.attributes.resize(faces.size());
 		skin.indices.resize(faces.size() * 3);
