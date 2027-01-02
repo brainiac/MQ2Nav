@@ -1,4 +1,9 @@
-"""Check animated water against the stationary Guild Hall in the 960x540 scene capture."""
+"""Check Guild Hall lighting and water animation using the configured zone resources.
+
+Compare before.png and after.png across a one-second clock step. The pool
+should animate while the main hall stays still and within its expected
+brightness range. Check the blue level in pool.png for overlit water.
+"""
 
 from PIL import ImageChops, ImageStat
 from meshgen import Session

@@ -1,276 +1,132 @@
-# MeshGen automation
+# MeshGenerator automation
 
-Use `meshgen.py` to open a zone in MeshGenerator, inspect scene objects, move the camera and save screenshots. You can run individual commands from PowerShell or write a test in Python.
+Use `meshgen.py` to control a running MeshGenerator window. You can explore the scene from PowerShell, then use the same commands in a Python script to reproduce a problem or check a change.
 
-Launch the editor from Python or [attach to a debugging session](#attach-to-a-debugging-session). Each automation run has its own settings, logs and captures. The script sends commands over a Windows named pipe. Without `--automation`, the editor doesn't start the pipe server or the test engine.
+MeshGenerator starts a Windows named pipe server when launched with `--automation`. The Python controller sends commands over that pipe and waits for replies. A **session** connects the controller to one editor. Its **run directory** holds connection information, logs and screenshots. Use one controller at a time.
 
-The same session accepts scene and UI commands. `scene.select` selects an object directly. To test whether clicking its row or toggling the eye icon works, [run the Scene Objects panel test](#test-the-scene-objects-panel).
+## Take a first screenshot
 
-## Take your first screenshot
+Run the examples from `tools/automation` on Windows. [uv](https://docs.astral.sh/uv/) manages the Python environment and dependencies. The controller requires Python 3.15 or newer.
 
-Run the examples in PowerShell from `tools/automation`. You'll need [uv](https://docs.astral.sh/uv/), Python 3.15 or newer, and a build of MeshGenerator that supports `--automation`. `uv run` sets up the project's Python environment and installs its dependencies.
-
-If you already have a build, set `MESHGEN_EXE` to its full path. Otherwise, [build MeshGenerator](#build-meshgenerator) first.
+Set `MESHGEN_EXE` to the editor executable. Choose a zone by its short name. The controller reads the EverQuest installation path from MeshGenerator's settings and the resources path from MacroQuest's settings. Loading a zone requires both its EverQuest assets and `MQ2Nav\<zone>_doors.json` under the resources directory. The MQ2Nav plugin writes these object definitions when it loads doors in the zone.
 
 ```powershell
 $env:MESHGEN_EXE = 'C:\path\to\MeshGenerator.exe'
-uv run meshgen.py smoke poknowledge
+$zone = Read-Host 'Zone short name'
+uv run meshgen.py smoke $zone
 ```
 
-`smoke` opens the Plane of Knowledge, waits for the zone to load, saves `zone.png` in the directory printed to the console and closes the editor. Run it in a Windows session where the editor can open a window. **Keep the window unminimized.** MeshGenerator rejects screenshot requests while minimized.
+`smoke` launches the editor, waits for the zone to load, saves `zone.png` in the printed run directory and closes the editor. Keep the window unminimized during captures.
 
-The Python controller reads your usual editor and MacroQuest settings and supplies the EverQuest and resource paths on each `zone.load`. If the paths are missing or you want to test another installation, set these variables before running `smoke`:
+If the configured paths are missing or you want to use another installation, set `MESHGEN_EQ` to the EverQuest directory and `MESHGEN_RESOURCES` to the directory **containing** `MQ2Nav`. Use absolute paths. Set them before starting or attaching to a session.
 
-```powershell
-$env:MESHGEN_EQ = 'C:\path\to\EverQuest'
-$env:MESHGEN_RESOURCES = 'C:\path\to\MacroQuest\Resources'
-```
+## Work with a session
 
-For `start`, `smoke` and `attach`, the controller looks for `MQ2Nav\<zone>_doors.json` under the resources directory. If you don't have `poknowledge_doors.json`, use the copy included with the tests:
+Use `start` instead of `smoke` to keep the editor open. Save the printed run directory and pass it to each command with `--session`. A new PowerShell command reconnects to the same editor, so the camera, selection and panel state persist.
 
 ```powershell
-$env:MESHGEN_RESOURCES = (Resolve-Path .\tests\fixtures).Path
-uv run meshgen.py smoke poknowledge
-```
-
-This directory covers only Plane of Knowledge. Set `MESHGEN_RESOURCES` back to your MacroQuest resources directory before opening other zones.
-
-## Build MeshGenerator
-
-Skip this step if you build in Visual Studio. The automation scripts can run an existing executable without Git or MSBuild. Pass `--exe <path>` to `smoke`, `start` or `tests.test_dynamic_objects` to override `MESHGEN_EXE` for one run.
-
-To build from PowerShell, install the usual MacroQuest build prerequisites and close any running instances of MeshGenerator. This command replaces the normal Release x64 executable. Add `--debug` to build Debug instead.
-
-```powershell
-$env:MESHGEN_EXE = uv run meshgen.py build
-if ($LASTEXITCODE -ne 0) { throw 'MeshGenerator build failed' }
-```
-
-The command builds the MeshGenerator target and its dependencies in `MQ2Nav.sln`. Build progress goes to stderr, so the assignment above captures only the executable path.
-
-MSBuild looks for settings in the directories above the solution. If your checkout is outside the MacroQuest workspace, pass the path to the same checkout under `MacroQuest\plugins`. Use the folder containing `MQ2Nav.sln`, even if it links to another directory.
-
-```powershell
-$plugin = 'C:\path\to\MacroQuest\plugins\MQ2Nav'
-$env:MESHGEN_EXE = uv run meshgen.py build $plugin
-if ($LASTEXITCODE -ne 0) { throw 'MeshGenerator build failed' }
-```
-
-Debug and Release both produce `MeshGenerator.exe` in their respective output directories. Both link private copies of [Dear ImGui 1.93.1 docking](../../dependencies/imgui/LICENSE.txt) and [Dear ImGui Test Engine 1.93.1](../../dependencies/imgui_test_engine/LICENSE.txt). The MQ2Nav plugin still uses MacroQuest's ImGui DLL. Review the Test Engine license before use and include its license and the [font notices](../../meshgen/imgui/fonts/NOTICE.txt) when distributing the editor.
-
-## Attach to a debugging session
-
-In Visual Studio, set MeshGenerator's command arguments to `--automation` and press F5. The editor opens a blank window and waits for commands. Attaching doesn't load a zone or show the UI. `zone.load` displays the scene, and `ui.layout` opens the panels you request. Visual Studio's Output window shows the run directory. From `tools/automation`, attach to the only live automation editor and load a zone:
-
-```powershell
-$run = uv run meshgen.py attach
-if ($LASTEXITCODE -ne 0) { throw 'Attach failed' }
-uv run meshgen.py --session $run zone.load '{"zone":"poknowledge"}'
-```
-
-Use PowerShell 7.3 or newer for JSON arguments. If several editors are running, use `uv run meshgen.py attach 1234` with the editor PID or `uv run meshgen.py attach $run` with the run directory, not its `session` subdirectory. Python's `Session.attach()` accepts the same optional PID or directory. Attach discovers the executable, so you don't need `MESHGEN_EXE`. Use one controller at a time. Closing an attached session leaves the editor running. Close it yourself when done.
-
-### Take manual control
-
-Focus the automation window and press **Ctrl+Shift+F8** to take control. Press it again to hand control back. You can move the camera while world time stays frozen. Check the window title to see whether automation is running or paused.
-
-By default, commands continue during manual control. To pause before the next command, open the normal editor's **Settings > General** and check **Pause automation on manual control (Ctrl+Shift+F8)** before starting automation. The checkbox is disabled in automation sessions. An in-flight operation can finish. The Python controller stops counting time toward its deadlines while automation is paused or a debugger is attached, even between breakpoints.
-
-Taking control marks the scene as potentially modified, even if you made no edits. Before replacing it with `zone.load`, Python asks whether to discard changes. The default is no. Noninteractive loads refuse to proceed without explicit approval. Only pass `discard=True` in Python or `"discard":true` in JSON after confirming the changes can be lost.
-
-## Inspect an object from PowerShell
-
-Unlike `smoke`, `start` leaves the editor open. It prints the run directory, which subsequent commands use to find the same editor. Use one controller at a time.
-
-This example selects object 95, moves the camera to frame it and saves a screenshot. The JSON arguments use PowerShell 7.3 or newer. For older shells, use the [Python example](#write-a-python-test).
-
-```powershell
-$run = uv run meshgen.py start poknowledge
+$run = uv run meshgen.py start $zone
 if ($LASTEXITCODE -ne 0) { throw 'MeshGenerator startup failed' }
 
 try {
-    uv run meshgen.py --session $run scene.inspect '{"objectId":95}'
-    uv run meshgen.py --session $run camera.set '{"x":0,"y":0,"z":0,"yaw":20,"pitch":-8}'
-    uv run meshgen.py --session $run camera.focus '{"objectId":95}'
-    uv run meshgen.py --session $run scene.select '{"objectId":95}'
-    uv run meshgen.py --session $run render.capture '{"objectId":95}'
+    uv run meshgen.py --session $run app.status
+    uv run meshgen.py --session $run scene.list
+    uv run meshgen.py --session $run render.capture
 } finally {
     uv run meshgen.py --session $run app.quit
 }
 ```
 
-The `capture` field in the reply names the PNG under `$run\session`. Object IDs are specific to a zone. Use `scene.list` to find them. Commands that target an object reject ambiguous IDs.
+`app.status` reports the current zone and whether it's ready. `scene.list` returns dynamic objects and their IDs. `render.capture` returns a `capture` filename relative to `$run\session`. `app.quit` closes a launched editor.
 
-### Capture the scene with or without the UI
+Commands take a name and, when needed, one JSON object. For example, run this inside the `try` block to set the window size before capturing. Use PowerShell 7.3 or newer for JSON arguments.
 
-`render.capture` saves the scene by default. Pass `includeUI` to capture the editor as it appears on screen, including any visible panels. Neither option changes the layout or opens hidden panels.
-
-```python
-scene, _ = session.capture('scene')
-editor, _ = session.capture('editor', includeUI=True)
+```powershell
+uv run meshgen.py --session $run app.resize '{"width":1280,"height":720}'
 ```
 
-For a scene-only screenshot, MeshGenerator skips drawing the editor windows for one frame. You may see a brief flicker. The controls keep their state and the camera projection stays the same. Use `ui.capture` to crop a screenshot to a particular panel or control.
+You can also start without a zone. Send `zone.load` with a `zone` parameter when you're ready. The controller waits for loading to finish. After switching zones, use `scene.list` again. Object IDs are local to a zone, and commands targeting a single object reject ambiguous IDs.
 
-### Other commands
+## Write a Python script
 
-Run these with `uv run meshgen.py --session $run` while the session is open. Commands that take parameters expect one JSON object.
+`Session.start()` launches the editor. `session.call()` takes the same command names as the CLI, with keyword arguments in place of JSON. It returns a dictionary and raises an exception if the command fails.
 
-| Command | Example argument | What it does |
-| --- | --- | --- |
-| `app.status` | | Reports the current zone, renderer and loading state. |
-| `zone.load` | `{"zone":"guildhall"}` | Opens another zone and waits for it to load. |
-| `scene.list` | | Lists dynamic objects in the current zone. |
-| `scene.clearSelection` | | Clears the current selection. |
-| `scene.setVisible` | `{"objectId":95,"visible":false}` | Hides the object. Use `true` to show it again. |
-| `camera.get` | | Reports the camera position and projection. Positions use editor world coordinates and angles are in degrees. `camera.focus` preserves the viewing direction. |
-| `render.capture` | `{"includeUI":true}` | Saves the scene and visible UI. Omit the argument for the scene alone. |
-| `render.stats` | `{"objectId":95}` | Reports whether the editor submitted the object for drawing and drew its selection outline. |
-| `collision.stats` | | Reports collision triangle counts for the zone and individual objects. |
-
-## Write a Python test
-
-Save this example beside `meshgen.py` and run it with `uv run example.py`. It uses the same `MESHGEN_EXE` setting as the command line.
+Save this as `example.py` beside `meshgen.py` and run `uv run example.py $zone`. The script sets the capture size, checks the result and prints the screenshot path.
 
 ```python
+import sys
 from meshgen import Session
 
-session = Session.start('poknowledge')
+session = Session.start(sys.argv[1])
 try:
-    session.call('camera.focus', objectId=95)
-    session.call('scene.select', objectId=95)
-    image, reply = session.capture('selected', objectId=95)
-    print(session.run / 'selected.png')
+    session.call('app.resize', width=1280, height=720)
+    image, reply = session.capture('scene')
+    assert image.size == (1280, 720), image.size
+    print(session.run / 'scene.png')
 finally:
     session.close()
 ```
 
-Always close the session in `finally`. If the editor stops responding, the Python process that launched it can terminate its own child. A separate `app.quit` invocation checks the process ID and creation time and only requests a graceful shutdown.
+`session.capture()` calls `render.capture`, opens the result as a Pillow RGB image and saves a named copy in the run directory. It returns the image and the editor's reply. Use `finally` so a failed assertion still closes the session and checks for changes to protected files.
 
-To check the scripts' type annotations, run `uv run mypy .`.
+### Control what changes between captures
 
-## Run the dynamic object regression test
+- Set the window size with `app.resize` before comparing pixels. `camera.get` reports the position, viewing angles and projection. Use `camera.set` with `x`, `y`, `z`, `yaw` and `pitch` to reproduce a view. Angles are in degrees.
+- World time stays frozen between commands. To advance animation without moving the camera, call `session.call('clock.advance', milliseconds=1000)`. The current time scale applies.
+- To frame a dynamic object, pass its `objectId` to `camera.focus`. Use `scene.select` or `scene.setVisible` to change its state and `scene.inspect` to read it back. Pass `objectId` to `session.capture()` to see `submitted` and `outlined` in the reply for that frame.
 
-Run tests as modules from `tools/automation` so Python can import `meshgen.py`.
+## Automate the UI
 
-```powershell
-uv run python -m tests.test_dynamic_objects
-```
+Use scene commands when you care about the scene state. Use UI commands when you need to exercise the controls that change it. For example, `scene.select` bypasses the panel, while `ui.click` interacts with a row.
 
-The test compares object 95 in `poknowledge` with a saved baseline, also called a fixture. It checks that selecting and hiding the object changes the expected pixels, and that clearing the selection and restoring visibility return the view to its original state. It also checks which objects contribute collision triangles, independently of their visibility.
-
-Unlike `start` and `smoke`, the regression test always reads [Zones.ini](tests/fixtures/Zones.ini) and [poknowledge_doors.json](tests/fixtures/MQ2Nav/poknowledge_doors.json) from the repository. You don't need to generate object definitions or set `MESHGEN_RESOURCES`. You still need the Plane of Knowledge zone files from EverQuest.
-
-By default the test runs `scene` then `ui` in the same editor, reloading the zone for each path. `scene` sends commands directly. `ui` drives the [Scene Objects panel](#test-the-scene-objects-panel). To isolate a failure, run one path:
-
-```powershell
-uv run python -m tests.test_dynamic_objects --mode scene
-uv run python -m tests.test_dynamic_objects --mode ui
-```
-
-Use `--attach` instead of `--exe` to test the only live automation editor, or specify a PID or run directory. For example, `uv run python -m tests.test_dynamic_objects --attach 1234 --mode ui` leaves the editor open for inspection. The test selects the bundled resources even on attach and ignores `MESHGEN_RESOURCES`.
-
-Automation always renders the scene behind the panels, so docking a panel doesn't change the camera projection. In the interactive editor, the scene fits the central viewport by default. Enable **Settings > Graphics > Render scene behind panels** to use the full window there too.
-
-The test sets the window to 960 × 540 once before either path runs. Don't resize it mid-test. The UI path keeps Scene Objects open and saves `ui\selected-with-panels.png` alongside the scene-only `ui\selected.png`. Both paths compare the full scene against [poknowledge-95.json](tests/fixtures/poknowledge-95.json). `--fixture` overrides that shared baseline without changing the object definitions. The zone files and rendering API must match the baseline, but the GPU model can differ.
-
-Open `scene\proof.png` or `ui\proof.png` under the printed run directory to review each path separately. The top row shows the object before and after selection. The bottom row shows it hidden and restored. Each path's `fixture.json` records its measurements, not the shared baseline.
-
-### Review a new baseline
-
-If the assets or renderer changed intentionally, first use the PowerShell walkthrough to confirm the camera has an unobstructed view of object 95. Pin only with `--mode scene`. Pass an unused `--fixture` path outside the repository. The script creates it only after the test and isolation checks pass. Replay requires an existing file.
-
-```powershell
-$candidate = Join-Path $env:TEMP 'poknowledge-95-candidate.json'
-uv run python -m tests.test_dynamic_objects --mode scene --pin --fixture $candidate
-```
-
-Inspect `scene\proof.png`, then replay both paths against the candidate in three fresh sessions with `uv run python -m tests.test_dynamic_objects --fixture $candidate`. Replace the shared fixture only after reviewing the differences. Don't regenerate it just to clear a failure.
-
-### Set up the panels needed by a test
-
-`ui.layout` shows only the requested panels. It uses their default docking positions unless you override them. It doesn't clear filters or change the window size. For example, to put Scene Objects on the right and give it more space:
+Automation starts with the panels hidden. `ui.layout` shows only the panels you request. It doesn't reset their filters. To try this example, put it inside the Python `try` block above with a zone loaded:
 
 ```python
-session.call('ui.layout', panels=['Scene Objects'],
-             docks={'Scene Objects': 'RightPane'}, ratios={'RightPane': 0.4})
+session.call('ui.layout', panels=['Scene Objects'])
 session.call('ui.reset', panel='Scene Objects')
+session.call('ui.wait', control='filter', visible=True)
+panel = session.call('ui.capture', panel='Scene Objects')
+print(panel['path'])
 ```
 
-Available docks are `LeftPane`, `LeftBottomPane`, `RightPane` and `BottomPane`. A ratio is the fraction of the space available when that dock splits. Omit `docks` and `ratios` to keep the default positions and sizes.
+Use `ui.inspect` to discover controls and `ui.find` to look up one control. For a `row` or `visibility` control, include `objectId`. A control can exist outside the visible part of a list. Use `ui.scrollTo` to bring it into view, then `ui.click` to activate it. `ui.wait` polls until exactly one control matches the supplied fields. Wait for the expected state rather than sleeping for a fixed time.
 
-The dynamic object test requests Scene Objects alone and explicitly resets its filters. When attached, it leaves that layout open for inspection. Your normal editor layout is unaffected.
+`visible` means the control is on screen. `checked` on a row means the object is selected. On the eye control, `checked` means the object is visible in the scene.
 
-### Try individual controls from PowerShell
+By default, captures omit the UI without changing the layout or camera projection. Automation renders the scene behind the panels. Use `session.capture('editor', includeUI=True)` for the whole window or `ui.capture` for a panel or visible control. The latter saves both the full screenshot and a crop, and returns the crop's `path`.
 
-This example uses the same resources as [the first screenshot](#take-your-first-screenshot).
+## Attach to an existing editor
 
-To see which row the panel selected, use PowerShell 7.3 or newer to filter the list, select object 95 and capture the panel:
+Start MeshGenerator with `--automation`, either directly or under a debugger. Attaching connects to the running editor without loading a zone or changing its layout. You don't need `MESHGEN_EXE` for this.
 
 ```powershell
-$run = uv run meshgen.py start poknowledge
-if ($LASTEXITCODE -ne 0) { throw 'UI startup failed' }
-
-try {
-    uv run meshgen.py --session $run ui.layout '{"panels":["Scene Objects"],"ratios":{"LeftPane":0.4}}'
-    uv run meshgen.py --session $run ui.reset '{"panel":"Scene Objects"}'
-    uv run meshgen.py --session $run ui.input '{"control":"filter","text":"POKDOOR500"}'
-    uv run meshgen.py --session $run ui.scrollTo '{"control":"row","objectId":95}'
-    uv run meshgen.py --session $run ui.click '{"control":"row","objectId":95}'
-    uv run meshgen.py --session $run ui.wait '{"control":"row","objectId":95,"checked":true}'
-    uv run meshgen.py --session $run ui.capture '{"panel":"Scene Objects"}'
-} finally {
-    uv run meshgen.py --session $run app.quit
-}
+$run = uv run meshgen.py attach
+if ($LASTEXITCODE -ne 0) { throw 'Attach failed' }
+uv run meshgen.py --session $run app.status
 ```
 
-Open the PNG named by `path` in the `ui.capture` reply. The run directory also contains the full editor screenshot.
+If several automation editors are running, pass a process ID or run directory to `attach`. Use the run directory itself, not its `session` subdirectory. In Python, replace `Session.start(...)` with `Session.attach()` or `Session.attach(target)`. Call `session.call('zone.load', zone=...)` with the short name if you need to load a zone.
 
-### UI command reference
+Closing an attached session leaves the editor running with its current scene and layout. Close the editor separately when you're done.
 
-Use these commands with `uv run meshgen.py --session $run` while the editor is running. `row` and `visibility` require an `objectId`. The `dynamic` toggle and `filter` text box apply to the whole panel.
+### Take manual control
 
-| Command | Example argument | What it does |
-| --- | --- | --- |
-| `ui.layout` | `{"panels":["Scene Objects"]}` | Shows the UI with only the listed panels open. |
-| `ui.open` | `{"panel":"Console Log"}` | Opens a panel in the visible UI without replacing the layout. |
-| `ui.close` | `{"panel":"Console Log"}` | Closes one panel. |
-| `ui.reset` | `{"panel":"Scene Objects"}` | Clears the search and restores the category filters, distance filter and properties pane height. Currently supported by Scene Objects only. |
-| `ui.setVisible` | `{"visible":true}` | Shows or hides the panels without resizing the window. You don't need to hide them to capture the scene. |
-| `ui.windows` | | Lists open panels and the bounds of the scene viewport. |
-| `ui.inspect` | `{"objectId":95}` | Lists controls for one object. Omit the argument to list all controls, including rows scrolled out of view. |
-| `ui.find` | `{"control":"visibility","objectId":95}` | Returns one control and its current state. |
-| `ui.input` | `{"control":"filter","text":"POKDOOR500"}` | Sets the filter text. |
-| `ui.scrollTo` | `{"control":"row","objectId":95}` | Scrolls the row into view. |
-| `ui.hover` | `{"control":"row","objectId":95}` | Moves the pointer over the row. |
-| `ui.click` | `{"control":"dynamic"}` | Clicks a control. This example toggles the dynamic object list. |
-| `ui.wait` | `{"control":"row","objectId":95,"checked":true}` | Waits until exactly one control matches all supplied fields. |
-| `ui.capture` | `{"panel":"viewport"}` | Saves the editor including its UI and crops it to the specified bounds. `viewport` covers the full window in automation. Specify a panel name or visible control for a smaller crop. |
+With the automation window focused, press **Ctrl+Shift+F8** to take control or hand it back. World time stays frozen. Commands continue by default. To pause them during manual control, enable **Pause automation on manual control** in the normal editor's general settings before starting automation. The title bar shows the current state. The controller suspends its command deadlines while paused or while a debugger is attached.
 
-`visible` tells you whether the **control** is on screen. To check whether the **object** is visible in the scene, read `checked` on its `visibility` control. On a `row`, `checked` means the object is selected.
+Taking control marks the scene as potentially modified. A subsequent `zone.load` asks before discarding changes. Noninteractive loads refuse by default. Only pass `discard=True` in Python or `"discard":true` in JSON if you intend to discard those changes.
+
+## Run tests
+
+Run `uv run python -m tests.<module_name>` from `tools/automation`, using the filename in [tests/](tests/) without `.py`. Each module's docstring describes what it checks. Run `uv run mypy .` to check the Python types.
 
 ## Troubleshooting
 
-Runs are saved under `%LOCALAPPDATA%\MeshGen\automation\runs` unless you set `MESHGEN_RUNS`. This changes where runs are saved, not where the test looks for its fixture. Delete old runs manually when you no longer need them.
+Look in the printed run directory. By default, runs live under `%LOCALAPPDATA%\MeshGen\automation\runs`. Set `MESHGEN_RUNS` to use another location.
 
-| File in the run directory | What to check |
+| Symptom | Where to look |
 | --- | --- |
-| `console.log` for Python launches and `session\MeshGenerator.log` | Editor startup, asset loading and rendering errors. |
-| `commands.jsonl` | The last command sent and the editor's reply. |
-| `isolation.json` | Whether the run changed protected settings, logs or resource files. |
-| `result.json` | The regression test outcome and any reported error. |
-| `proof.png`, `diff-*.png` and `metrics.json` under `scene\` or `ui\` | Where the images changed and how many pixels differed. |
+| The editor fails to start or load a zone | Check `console.log` for Python launches and `session\MeshGenerator.log` for editor errors. For missing inputs, check the paths in the controller error. |
+| A command fails or returns unexpected state | `commands.jsonl` records requests and replies. Check the zone and generation if another controller has reloaded the scene. Reattach to refresh the session. |
+| Closing the session reports changed files | Compare `before` and `after` in `isolation.json` to identify changes to settings, logs or resources. |
 
-The regression test returns `0` on success, `1` for a failed assertion, `2` for an inconclusive result and `3` for an infrastructure error after startup. Startup failures also return a nonzero exit code.
-
-### Timeouts
-
-All timeouts are in seconds.
-
-| Setting | Default | Applies to |
-| --- | ---: | --- |
-| `MESHGEN_START_TIMEOUT` | 120 | First response from the editor |
-| `MESHGEN_LOAD_TIMEOUT` | 300 | Zone loading |
-| `MESHGEN_COMMAND_TIMEOUT` | 30 | An individual command |
-| `MESHGEN_EXIT_TIMEOUT` | 10 | Editor shutdown |
-| `build --timeout <seconds>` | 1200 | MSBuild |
+For CLI usage, run `uv run meshgen.py --help`. For the full set of editor commands, see the dispatch table in [Automation.cpp](../../meshgen/Automation.cpp). The [Python controller](meshgen.py) implements `ui.wait` and `ui.capture` locally.

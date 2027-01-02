@@ -1,4 +1,15 @@
-"""Verify collision geometry in the Plane of Knowledge and selection and visibility for object 95."""
+"""Check Plane of Knowledge collision geometry and the rendering of object 95.
+
+Load the installed zone archives with the bundled object definitions. Compare
+collision contributions, selection outlines and visibility changes against
+one shared baseline. By default, replay first through scene commands and then
+through the Scene Objects panel. Use --mode scene or --mode ui to isolate one.
+
+Inspect proof.png, diff-*.png and metrics.json in the run's scene/ or ui/
+directory. If the expected rendering changes intentionally, use --mode scene
+--pin --fixture PATH with a new path, then replay both paths with --fixture
+PATH and review the images before replacing the shared baseline.
+"""
 
 import argparse
 import base64
